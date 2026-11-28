@@ -1658,7 +1658,7 @@ function RunCodeApp({
   const slashWindowEnd = Math.min(slashSuggestions.length, slashWindowStart + slashWindowSize);
 
   return (
-    <Box flexDirection="column" minHeight={termRows}>
+    <Box flexDirection="column">
       {/* Status message */}
       {statusMsg && (
         <Box marginLeft={2}>
@@ -2193,10 +2193,6 @@ function RunCodeApp({
             )}
             </Box>
           )}
-          {/* Keep the composer in a stable footer row. Ink otherwise redraws a
-              short frame from row 1 when a full-height picker closes, moving
-              the prompt to the top of the screen (especially visible in tmux). */}
-          <Box flexGrow={1} />
           <InputBox
           input={input}
           setInput={setInput}
