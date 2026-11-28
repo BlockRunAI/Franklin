@@ -7237,17 +7237,28 @@ test('collapseRepetitiveTools leaves image-bearing tool_results alone', async ()
   assert.match(trB.content, /\[xxxx.+\.\.\.\]/);
 });
 
-test('kimi: the bare alias follows the K3.1 Pro flagship; k3 and retired K2.x pins resolve to K3', async () => {
-  // K3 replaced the whole K2.x line in 2026-07, so `k3` and every retired K2.x
-  // pin resolve to K3. Since 2026-11-27 the bare `kimi` alias follows the
-  // current flagship, K3.1 Pro (router-core's Kimi slot, the catalog's `kimi`).
+test('kimi: the bare alias and retired K2.x shortcuts follow the K3.1 Pro flagship; k3 still pins K3', async () => {
+  // Since 2026-11-27 the bare `kimi` alias follows the current flagship, K3.1
+  // Pro (router-core's Kimi slot, the catalog's `kimi`). The retired K2.x
+  // shortcuts followed K3 until it was superseded; since 2026-11-28 they follow
+  // K3.1 Pro too. Only the explicit `k3` still names K3.
   const { resolveModel } = await import('../dist/ui/model-picker.js');
   assert.equal(resolveModel('kimi'), 'moonshot/kimi-k3.1-pro');
   assert.equal(resolveModel('k3'), 'moonshot/kimi-k3');
-  assert.equal(resolveModel('k2.7'), 'moonshot/kimi-k3');
-  assert.equal(resolveModel('k2.6'), 'moonshot/kimi-k3');
-  assert.equal(resolveModel('kimi-k2.5'), 'moonshot/kimi-k3');
-  assert.equal(resolveModel('k2.5'), 'moonshot/kimi-k3');
+  assert.equal(resolveModel('k2.7'), 'moonshot/kimi-k3.1-pro');
+  assert.equal(resolveModel('k2.6'), 'moonshot/kimi-k3.1-pro');
+  assert.equal(resolveModel('kimi-k2.5'), 'moonshot/kimi-k3.1-pro');
+  assert.equal(resolveModel('k2.5'), 'moonshot/kimi-k3.1-pro');
+});
+
+test('kimi: K3.1 Pro context window and max output are pinned, not left to a cold catalog cache', async () => {
+  // `kimi` resolves to K3.1 Pro. With no static row, a cold catalog cache gave
+  // it the blind 128k window (compacting a 1M window ~8x early) and the 16K
+  // output cap. Values from the gateway catalog, 2026-11-28.
+  const { getContextWindow } = await import('../dist/agent/tokens.js');
+  const { getMaxOutputTokens } = await import('../dist/agent/optimize.js');
+  assert.equal(getContextWindow('moonshot/kimi-k3.1-pro'), 1_048_576);
+  assert.equal(getMaxOutputTokens('moonshot/kimi-k3.1-pro'), 65_536);
 });
 
 // ─── Tool failure taxonomy + anomaly detector ───────────────────────────────

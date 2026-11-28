@@ -320,13 +320,14 @@ const LEGACY_SHORTCUTS: Record<string, string> = {
   // `k3` keeps naming K3.
   kimi: 'moonshot/kimi-k3.1-pro',
   k3: 'moonshot/kimi-k3',
-  // The K2.x line was retired by the gateway (2026-07, replaced by K3).
-  // These pins stay so muscle memory keeps working but resolve to K3, the
-  // model that replaced them.
-  'k2.7': 'moonshot/kimi-k3',
-  'k2.6': 'moonshot/kimi-k3',
-  'kimi-k2.5': 'moonshot/kimi-k3',
-  'k2.5': 'moonshot/kimi-k3',
+  // The K2.x line was retired by the gateway (2026-07, replaced by K3). These
+  // shortcuts stay so muscle memory keeps working. They followed K3 until K3
+  // itself was superseded; since 2026-11-28 they follow the flagship like
+  // `kimi`, which is also cheaper ($2/$10 vs $3/$15). Only `k3` names K3.
+  'k2.7': 'moonshot/kimi-k3.1-pro',
+  'k2.6': 'moonshot/kimi-k3.1-pro',
+  'kimi-k2.5': 'moonshot/kimi-k3.1-pro',
+  'k2.5': 'moonshot/kimi-k3.1-pro',
   // Mistral Large 4 (live 2026-10-20, both chains): $1.36/$4.18, reasoning +
   // vision. Bare `mistral` is safe to take — `mistral-small` / `mistral-nemotron`
   // are the free aliases and stay free.
