@@ -33,6 +33,16 @@ test('real slash dispatch accepts external commands without swallowing a built-i
   assert.match(result.rewritten, /User request:\nReykjavik tomorrow$/);
 });
 
+test('bare /delete selection returns usage instead of falling through as an agent prompt', async () => {
+  const events = [];
+  const result = await handleSlashCommand('/delete', {
+    history: [], config: {}, client: null, sessionId: 'qa',
+    onEvent: event => events.push(event),
+  });
+  assert.equal(result.handled, true);
+  assert.ok(events.some(event => event.kind === 'text_delta' && event.text.includes('Usage: /delete <exchange>')));
+});
+
 test('installed API skills traverse real authenticated server, persistence, disabled registry and removal', { timeout: 30000 }, async (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'franklin-skills-rpc-'));
   const workDir = path.join(temp, 'workspace'); fs.mkdirSync(workDir);

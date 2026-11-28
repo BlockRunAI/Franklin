@@ -8,6 +8,40 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const { resolveModel, resolveModelStrict } = await import('../dist/ui/model-picker.js');
+const { completePartialSlashCommand, getSlashCommandSuggestions } = await import('../dist/ui/slash-suggestions.js');
+
+test('slash suggestions: show available commands from a bare slash', () => {
+  const suggestions = getSlashCommandSuggestions('/');
+  assert.ok(suggestions.length > 0);
+  assert.ok(suggestions.some((item) => item.command === '/help'));
+  assert.ok(suggestions.every((item) => item.description.length > 0));
+});
+
+test('slash suggestions: filter by command prefix and stop after arguments begin', () => {
+  assert.deepEqual(
+    getSlashCommandSuggestions('/mod').map((item) => item.command),
+    ['/model'],
+  );
+  assert.deepEqual(getSlashCommandSuggestions('/del').map((item) => item.command), ['/delete']);
+  assert.ok(getSlashCommandSuggestions('/trans').some((item) => item.command === '/transcript'));
+  assert.deepEqual(getSlashCommandSuggestions('/model sonnet'), []);
+  assert.deepEqual(getSlashCommandSuggestions('hello /mod'), []);
+});
+
+test('slash suggestions: cap results and suggest on a partial typo', () => {
+  assert.equal(getSlashCommandSuggestions('/', 4).length, 4);
+  assert.ok(getSlashCommandSuggestions('/').length > 6);
+  assert.ok(getSlashCommandSuggestions('/hel').some((item) => item.command === '/help'));
+});
+
+test('slash suggestions: Enter completes partial commands instead of submitting them', () => {
+  assert.equal(completePartialSlashCommand('/mod'), '/model');
+  assert.equal(completePartialSlashCommand('/mo', 1), '/moa');
+  assert.equal(completePartialSlashCommand('/model'), undefined);
+  assert.equal(completePartialSlashCommand('/models'), undefined); // hidden compatibility alias
+  assert.equal(completePartialSlashCommand('/model sonnet'), undefined);
+  assert.equal(completePartialSlashCommand('/not-a-command'), undefined);
+});
 
 test('resolveModel: shortcut maps to canonical id', () => {
   assert.equal(resolveModel('sonnet'), 'anthropic/claude-sonnet-5.5');

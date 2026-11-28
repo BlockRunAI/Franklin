@@ -1297,8 +1297,8 @@ export async function handleSlashCommand(
   }
 
   // /delete <...>
-  if (input.startsWith('/delete ')) {
-    const arg = input.slice('/delete '.length).trim();
+  if (input === '/delete' || input.startsWith('/delete ')) {
+    const arg = input === '/delete' ? '' : input.slice('/delete '.length).trim();
     if (!arg) {
       ctx.onEvent({ kind: 'text_delta', text: 'Usage: /delete <exchange> (e.g., /delete 3, /delete 2,5, /delete 4-7)\n' });
       emitDone(ctx);
