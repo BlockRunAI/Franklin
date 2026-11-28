@@ -41,9 +41,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     name: ${{ matrix.name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
           cache: npm
@@ -76,7 +76,7 @@ jobs:
         run: node apps/desktop/test/packaged-runtime.e2e.mjs
 
       - name: Upload test installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: franklin-desktop-${{ matrix.name }}
           path: ${{ matrix.artifact }}
@@ -91,10 +91,10 @@ jobs:
       contents: write
     steps:
       - name: Check out release notes
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download installers
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: franklin-desktop-*
           path: release
@@ -141,7 +141,7 @@ jobs:
           fi
 
       - name: Publish Desktop prerelease
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: ${{ steps.release-meta.outputs.name }}
           prerelease: true
