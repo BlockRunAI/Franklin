@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { render, Static, Box, Text, useApp, useInput, useStdout } from 'ink';
+import { render, Box, Text, useApp, useInput, useStdout } from 'ink';
 import Spinner from 'ink-spinner';
 import TextInput from 'ink-text-input';
 import VimInput, { type VimMode } from './vim-input.js';
@@ -28,6 +28,8 @@ import { formatTokens, shortModelName } from '../stats/format.js';
 import { mouse, forceDisableMouseTracking, type MouseEvent as TermMouseEvent } from './mouse.js';
 import { resolveAskUserAnswer } from './ask-user-answer.js';
 import { looksLikeImagePasteStub } from './paste-heuristics.js';
+import { buildTranscriptRows, getTranscriptWheelDelta, isSgrMouseInput, sliceTranscriptWindow } from './transcript-window.js';
+import { getBannerLines } from '../banner.js';
 
 // ─── Full-width input box ──────────────────────────────────────────────────
 
@@ -411,7 +413,7 @@ function PromptTextInput({ value, onChange, onSubmit, placeholder = '', focus = 
   }, [updateValue]);
 
   useInput((input, key) => {
-    if (!focus) return;
+    if (!focus || isSgrMouseEvent(input)) return;
 
     const currentValue = valueRef.current;
     const currentCursorOffset = cursorOffsetRef.current;
@@ -601,6 +603,32 @@ function disableTerminalAutoWrap(): (() => void) | undefined {
   };
 }
 
+function enableTranscriptMouseScroll(): (() => void) | undefined {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return undefined;
+
+  forceDisableMouseTracking();
+  const disable = '\x1b[?1006l\x1b[?1000l';
+  let restored = false;
+  const restore = () => {
+    if (restored || !process.stdout.writable) return;
+    restored = true;
+    process.stdout.write(disable);
+  };
+
+  // SGR mouse reporting sends wheel events to Franklin instead of asking the
+  // terminal to scroll the shell's primary-screen history.
+  process.stdout.write('\x1b[?1000h\x1b[?1006h');
+  process.once('exit', restore);
+  return () => {
+    process.off('exit', restore);
+    restore();
+  };
+}
+
+function isSgrMouseEvent(input: string): boolean {
+  return isSgrMouseInput(input);
+}
+
 function enableBracketedPaste(): (() => void) | undefined {
   if (!process.stdout.isTTY) return undefined;
 
@@ -642,7 +670,7 @@ function useTerminalSize() {
   return size;
 }
 
-function InputBox({ input, setInput, onSubmit, model, balance, chain, walletTail, sessionCost, queued, queuedCount, focused, busy, awaitingApproval, awaitingAnswer, contextPct, vimMode, onVimModeChange }: {
+function InputBox({ input, setInput, onSubmit, model, balance, chain, walletTail, sessionCost, queued, queuedCount, focused, busy, awaitingApproval, awaitingAnswer, contextPct, vimMode, onVimModeChange, placeholderOverride }: {
   input: string;
   setInput: (v: string) => void;
   onSubmit: (v: string) => void;
@@ -666,6 +694,7 @@ function InputBox({ input, setInput, onSubmit, model, balance, chain, walletTail
   contextPct?: number;
   vimMode?: boolean;
   onVimModeChange?: (mode: VimMode) => void;
+  placeholderOverride?: string;
 }) {
   const { cols } = useTerminalSize();
   // Avoid drawing right up to the terminal edge. Several terminals auto-wrap
@@ -678,7 +707,7 @@ function InputBox({ input, setInput, onSubmit, model, balance, chain, walletTail
   // sits in the scrollback above is exactly how users miss it (verified
   // 2026-05-04 from a real screenshot — "Working..." spinner kept turning
   // while the agent waited on a Bash approval).
-  const placeholder = awaitingApproval
+  const placeholder = placeholderOverride ?? (awaitingApproval
     ? '⚠  Approval needed — press [y]/[a]/[n] in the prompt above'
     : awaitingAnswer
     ? '⚠  Question above — type your answer'
@@ -686,7 +715,7 @@ function InputBox({ input, setInput, onSubmit, model, balance, chain, walletTail
     ? (queued
         ? `⏎ ${queuedCount ?? 1} queued: ${queued.slice(0, 40)}`
         : 'Working...')
-    : 'Type a message...';
+    : 'Type a message...');
 
   // Color the input-box border to match the urgency. Awaiting-user states
   // get a bright yellow border so the focal point physically moves down to
@@ -836,6 +865,7 @@ type StatusTone = 'success' | 'warning' | 'error';
 // ─── Main App ──────────────────────────────────────────────────────────────
 
 interface AppProps {
+  version: string;
   initialModel: string;
   workDir: string;
   walletAddress: string;
@@ -850,7 +880,7 @@ interface AppProps {
 }
 
 function RunCodeApp({
-  initialModel, workDir, walletAddress, walletBalance, chain,
+  version, initialModel, workDir, walletAddress, walletBalance, chain,
   initialTranscript, startWithPicker, onSubmit, onModelChange, onAbort, onExit,
 }: AppProps) {
   const { exit } = useApp();
@@ -858,17 +888,23 @@ function RunCodeApp({
   // terminal scrollback (via ansiEscapes.clearTerminal → \x1b[3J) whenever the
   // dynamic output exceeds rows, so any tall live region (streaming text,
   // model picker) must be windowed to preserve "scroll to the start" history.
-  const { rows: termRows } = useTerminalSize();
+  const { cols: termCols, rows: termRows } = useTerminalSize();
+  const bannerLines = useMemo(
+    // Keep the established banner artwork, but treat it as the first lines
+    // of chat history so it scrolls away naturally as the conversation grows.
+    () => getBannerLines(version, { columns: termCols, rows: termRows, isTTY: false }),
+    [version, termCols, termRows],
+  );
   const [input, setInput] = useState('');
   const [streamText, setStreamText] = useState('');
   const [thinking, setThinking] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [tools, setTools] = useState<Map<string, ToolStatus>>(new Map());
-  // Completed tool results committed to Static (permanent scrollback — no re-render artifacts)
+  // Completed tool results retained for the in-app conversation viewport.
   const [completedTools, setCompletedTools] = useState<Array<ToolStatus & { key: string }>>([]);
   // Last completed tool — shown in dynamic area so it can be expanded/collapsed with Tab
   const [expandableTool, setExpandableTool] = useState<(ToolStatus & { key: string }) | null>(null);
-  // Full responses committed to Static immediately — goes into terminal scrollback
+  // Full responses retained for Franklin's scrollable conversation viewport.
   const [committedResponses, setCommittedResponses] = useState<Array<{ key: string; text: string; tokens: { input: number; output: number; calls: number }; cost: number; model?: string; tier?: string; savings?: number; thinkMs?: number; thinkChars?: number; ctxPct?: number }>>(() =>
     (initialTranscript ?? []).map((entry, idx) => ({
       key: `${entry.role === 'user' ? 'user' : 'resume'}-${idx}`,
@@ -878,6 +914,18 @@ function RunCodeApp({
       tokens: { input: 0, output: 0, calls: 0 },
       cost: 0,
     }))
+  );
+  const transcriptRows = useMemo(
+    () => [
+      ...bannerLines.map((text, index) => ({
+        key: `banner:${index}`,
+        role: 'assistant' as const,
+        text,
+        raw: true,
+      })),
+      ...buildTranscriptRows(committedResponses, termCols),
+    ],
+    [bannerLines, committedResponses, termCols],
   );
   // Short preview of latest response shown in dynamic area (last ~5 lines, cleared on next turn)
   const [responsePreview, setResponsePreview] = useState('');
@@ -920,6 +968,7 @@ function RunCodeApp({
   const [lastPrompt, setLastPrompt] = useState('');
   const [inputHistory, setInputHistory] = useState<string[]>([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
+  const [transcriptScrollFromBottom, setTranscriptScrollFromBottom] = useState(0);
   const [permissionRequest, setPermissionRequest] = useState<PermissionRequest | null>(null);
   const [askUserRequest, setAskUserRequest] = useState<AskUserRequest | null>(null);
   const [askUserInput, setAskUserInput] = useState('');
@@ -1103,8 +1152,27 @@ function RunCodeApp({
       // Cap at 300 items — older items are already in terminal scrollback
       return next.length > 300 ? next.slice(-300) : next;
     });
+    setTranscriptScrollFromBottom(0);
 
     setResponsePreview('');
+  }, []);
+
+  const commitToolResult = useCallback((tool: ToolStatus & { key: string }) => {
+    const lines = [
+      `${tool.error ? '✗' : '✓'} ${tool.name}${tool.preview ? ` (${tool.preview})` : ''}`,
+    ];
+    if (tool.diff) {
+      lines.push(...tool.diff.oldLines.map(line => `- ${line}`));
+      lines.push(...tool.diff.newLines.map(line => `+ ${line}`));
+    } else if (tool.error && tool.fullOutput) {
+      lines.push(...tool.fullOutput.split('\n').filter(Boolean).slice(0, 3));
+    }
+    setCommittedResponses(rows => [...rows, {
+      key: `tool-${tool.key}`,
+      text: lines.join('\n'),
+      tokens: { input: 0, output: 0, calls: 0 },
+      cost: 0,
+    }]);
   }, []);
 
   // Permission dialog key handler — captures y/n/a when dialog is visible.
@@ -1190,7 +1258,18 @@ function RunCodeApp({
   }, { isActive: mode === 'input' && !permissionRequest && !askUserRequest });
 
   // Input history: Up/Down arrow when in ready input mode
-  useInput((_ch, key) => {
+  useInput((ch, key) => {
+    const wheelDelta = getTranscriptWheelDelta(ch);
+    if (wheelDelta !== null) {
+      setTranscriptScrollFromBottom(offset => Math.min(
+        Math.max(0, transcriptRows.length - transcriptWindowHeight),
+        Math.max(0, offset + wheelDelta),
+      ));
+      return;
+    }
+    if (isSgrMouseEvent(ch)) {
+      return;
+    }
     if (key.upArrow && inputHistory.length > 0) {
       const newIdx = historyIdx < 0 ? inputHistory.length - 1 : Math.max(0, historyIdx - 1);
       setHistoryIdx(newIdx);
@@ -1340,6 +1419,7 @@ function RunCodeApp({
 
     // ── Normal prompt ──
     // Show user message in scrollback so the conversation is readable
+    setTranscriptScrollFromBottom(0);
     setCommittedResponses(rs => [...rs, {
       key: `user-${Date.now()}`,
       text: formatUserPromptForDisplay(trimmed),
@@ -1355,9 +1435,12 @@ function RunCodeApp({
     setThinking(false);
     setThinkingText('');
     setTools(new Map());
-    // Flush expandable tool to Static before clearing
+    // Preserve the final tool result in the transcript before clearing.
     setExpandableTool(prev => {
-      if (prev) setCompletedTools(prev2 => [...prev2, { ...prev, expanded: false }]);
+      if (prev) {
+        setCompletedTools(prev2 => [...prev2, { ...prev, expanded: false }]);
+        commitToolResult(prev);
+      }
       return null;
     });
     setCompletedTools([]);
@@ -1373,14 +1456,11 @@ function RunCodeApp({
     turnSavingsRef.current = undefined;
     turnCtxPctRef.current = undefined;
     onSubmit(decodePromptValue(trimmed).trim());
-  }, [ready, currentModel, totalCost, onSubmit, onModelChange, requestExit, lastPrompt, inputHistory, showStatus]);
+  }, [ready, currentModel, totalCost, onSubmit, onModelChange, requestExit, lastPrompt, inputHistory, showStatus, commitToolResult]);
 
-  // Mouse support — OFF by default because Node stdin is shared: mouse escape
-  // sequences leak into Ink's input handler as typed text. Opt in with
-  // FRANKLIN_MOUSE=1 if you want click-to-expand-tool + drag-to-copy.
+  // Click-to-expand and drag-to-copy remain opt-in because they share stdin
+  // with Ink. Basic wheel scrolling is handled separately by the transcript.
   useEffect(() => {
-    // Always disable any leftover mouse tracking from a previous session
-    forceDisableMouseTracking();
     if (process.env.FRANKLIN_MOUSE !== '1') return;
 
     const cleanup = mouse.enable();
@@ -1501,10 +1581,11 @@ function RunCodeApp({
                   expanded: false,
                   elapsed: Date.now() - t.startTime,
                 };
-                // Move previous expandable tool to Static, set new one as expandable
+                // Preserve the previous result in chat; keep the latest expandable.
                 setExpandableTool(prevExpTool => {
                   if (prevExpTool) {
                     setCompletedTools(prev2 => [...prev2, { ...prevExpTool, expanded: false }]);
+                    commitToolResult(prevExpTool);
                   }
                   return completed;
                 });
@@ -1560,9 +1641,12 @@ function RunCodeApp({
               thinkMsRef.current = Date.now() - thinkStartRef.current;
             }
 
-            // Flush expandable tool to Static before committing response
+            // Preserve the final tool result before committing the response.
             setExpandableTool(prev => {
-              if (prev) setCompletedTools(prev2 => [...prev2, { ...prev, expanded: false }]);
+              if (prev) {
+                setCompletedTools(prev2 => [...prev2, { ...prev, expanded: false }]);
+                commitToolResult(prev);
+              }
               return null;
             });
 
@@ -1621,15 +1705,20 @@ function RunCodeApp({
   }, [handleSubmit, commitResponse, showStatus]);
 
   // ── Render ──
-  // Note: the tree is ALWAYS the same shape across mode changes. Static
-  // components (completedTools, committedResponses) stay mounted so Ink
-  // doesn't discard already-committed scrollback when the model picker
-  // opens/closes. The picker is rendered inline below scrollback, and the
-  // InputBox is hidden while it's active.
+  // Franklin owns the viewport: chat history is windowed inside the app and
+  // the composer remains a fixed footer, instead of handing scroll position
+  // to the terminal's primary scrollback buffer.
   const inPicker = mode === 'model-picker';
+  const transcriptWindowHeight = Math.max(1, termRows - 7);
+  const transcriptWindow = sliceTranscriptWindow(
+    transcriptRows,
+    transcriptWindowHeight,
+    transcriptScrollFromBottom,
+  );
 
   return (
-    <Box flexDirection="column">
+    <Box flexDirection="column" height={termRows} overflow="hidden">
+      <Box flexDirection="column" flexGrow={1} overflow="hidden">
       {/* Status message */}
       {statusMsg && (
         <Box marginLeft={2}>
@@ -1701,111 +1790,32 @@ function RunCodeApp({
         </Box>
       )}
 
-      {/* Completed tools — rich display with structured diffs for Edit */}
-      <Static items={completedTools}>
-        {(tool) => {
-          const elapsedFmt = tool.elapsed >= 1000
-            ? `${(tool.elapsed / 1000).toFixed(1)}s`
-            : `${tool.elapsed}ms`;
-          return (
-            <Box key={tool.key} flexDirection="column" marginLeft={2}>
-              <Text>
-                {tool.error
-                  ? <Text color="red">✗</Text>
-                  : <Text color="green">✓</Text>
-                }
-                {' '}<Text bold>{tool.name}</Text>
-                {tool.preview ? <Text dimColor>({tool.preview.slice(0, 80)})</Text> : null}
-                <Text dimColor> {elapsedFmt}</Text>
-              </Text>
-              {/* Structured diff for Edit tool — colored red/green lines */}
-              {tool.diff && !tool.error && tool.diff.oldLines.length <= 8 && tool.diff.newLines.length <= 8 && (
-                <Box flexDirection="column" marginLeft={2}>
-                  {tool.diff.oldLines.map((line, i) => (
-                    <Text key={`old-${i}`} color="red" wrap="truncate-end">{'⎿  '}- {line.slice(0, 120)}</Text>
-                  ))}
-                  {tool.diff.newLines.map((line, i) => (
-                    <Text key={`new-${i}`} color="green" wrap="truncate-end">{'⎿  '}+ {line.slice(0, 120)}</Text>
-                  ))}
-                </Box>
-              )}
-              {/* Large diff summary */}
-              {tool.diff && !tool.error && (tool.diff.oldLines.length > 8 || tool.diff.newLines.length > 8) && (
-                <Box marginLeft={2}>
-                  <Text dimColor>{'⎿  '}{tool.diff.oldLines.length} lines → {tool.diff.newLines.length} lines</Text>
-                </Box>
-              )}
-              {/* Error output preview */}
-              {tool.error && tool.fullOutput && (
-                <Box flexDirection="column" marginLeft={2}>
-                  {tool.fullOutput.split('\n').filter(Boolean).slice(0, 3).map((line, i) => (
-                    <Text key={i} color="red" wrap="truncate-end">{'⎿  '}{line.slice(0, 120)}</Text>
-                  ))}
-                </Box>
-              )}
-            </Box>
-          );
-        }}
-      </Static>
-
-      {/* Full responses — committed to Static with turn separators for readability */}
-      <Static items={committedResponses}>
-        {(r) => {
-          const isUserMsg = r.key.startsWith('user-');
-          return (
-            <Box key={r.key} flexDirection="column">
-              {/* Turn separator — thin line before assistant responses */}
-              {!isUserMsg && (r.tokens.input > 0 || r.tokens.output > 0) && (
-                <Box marginTop={1}>
-                  <Text dimColor>{'─'.repeat(60)}</Text>
-                </Box>
-              )}
-              {/* User messages get a left border bar + top margin for visual separation */}
-              {isUserMsg && (
-                <Box marginTop={1}/>
-              )}
-              {/* Reasoning meter — shown once above the response, only if the
-                  model actually thought. Compact, dim; no spinner. */}
-              {!isUserMsg && r.thinkMs !== undefined && r.thinkMs >= 500 && (
-                <Box paddingLeft={2}>
-                  <Text color="magenta" dimColor>
-                    ✻ Thought for {(r.thinkMs / 1000).toFixed(1)}s
-                    {r.thinkChars && r.thinkChars > 20
-                      ? ` · ~${Math.round(r.thinkChars / 4)} tokens`
-                      : ''}
-                  </Text>
-                </Box>
-              )}
-              <Box paddingLeft={isUserMsg ? 0 : 2}>
-                {isUserMsg ? (
-                  <Text wrap="wrap" color={USER_PROMPT_COLOR} bold>{r.text}</Text>
-                ) : (
-                  <Text wrap="wrap">{renderMarkdown(r.text)}</Text>
-                )}
-              </Box>
-              {(r.tokens.input > 0 || r.tokens.output > 0) && (
-                <Box marginLeft={2} marginBottom={1}>
-                  <Text dimColor>
-                    {r.tier
-                      ? <Text color="cyan">[{r.tier}] </Text>
-                      : (r.model ? <Text dimColor>[direct] </Text> : null)}
-                    {r.model ? shortModelName(r.model) : ''}
-                    {r.model ? '  ·  ' : ''}
-                    {r.tokens.calls > 0 && r.tokens.input === 0
-                      ? `${r.tokens.calls} calls`
-                      : `${formatTokens(r.tokens.input)} in / ${formatTokens(r.tokens.output)} out`}
-                    {r.cost > 0 ? `  ·  $${r.cost.toFixed(4)}` : ''}
-                    {r.savings !== undefined && r.savings > 0 ? <Text color="green">  saved {Math.round(r.savings * 100)}%</Text> : ''}
-                    {r.ctxPct !== undefined && r.ctxPct >= 5
-                      ? <Text color={r.ctxPct >= 80 ? 'red' : r.ctxPct >= 50 ? 'yellow' : undefined} dimColor={r.ctxPct < 50}>  ·  ctx {r.ctxPct}%</Text>
-                      : ''}
-                  </Text>
-                </Box>
-              )}
-            </Box>
-          );
-        }}
-      </Static>
+      {/* Bounded transcript viewport. The banner and chat share one flow; the
+          mouse wheel browses retained history while the composer stays fixed. */}
+      {!inPicker && (
+        <Box
+          flexDirection="column"
+          justifyContent="flex-end"
+          flexGrow={1}
+          overflow="hidden"
+          height={transcriptWindowHeight}
+        >
+          {transcriptWindow.rows.map(row => (
+            <Text
+              key={row.key}
+              wrap="truncate-end"
+              color={row.code ? 'cyan' : row.role === 'user' ? USER_PROMPT_COLOR : undefined}
+              bold={row.role === 'user'}
+              dimColor={row.role === 'meta' && !row.raw}
+            >
+              {row.raw ? row.text : row.role === 'assistant' && !row.code ? renderMarkdown(row.text) : row.text}
+            </Text>
+          ))}
+          {committedResponses.length === 0 && !streamText && (
+            <Text dimColor>Start a conversation — type a message below.</Text>
+          )}
+        </Box>
+      )}
 
       {/* Permission dialog — rendered inline, captured via useInput above.
           Visual prominence is critical here. The pre-3.15.27 yellow box was
@@ -2038,7 +2048,11 @@ function RunCodeApp({
           dynamic output exceeds the terminal height. */}
       {inPicker && (() => {
         const totalModels = pickerFlat.length;
-        const maxModels = Math.max(6, termRows - 12);
+        // Reserve room for category headers, picker chrome, and the startup
+        // banner in Ink's static scrollback. A taller picker makes Ink clear
+        // and replay the whole terminal when it closes, which loses the banner
+        // and moves the composer. The list remains fully navigable by arrows.
+        const maxModels = Math.max(2, Math.min(10, Math.floor((termRows - bannerLines.length - 10) / 2)));
         let start = Math.max(0, pickerIdx - Math.floor(maxModels / 2));
         let end = Math.min(totalModels, start + maxModels);
         // Expand window backward if we hit the bottom of the list, so we
@@ -2121,12 +2135,13 @@ function RunCodeApp({
           </Box>
         );
       })()}
+      </Box>
 
       {/* Full-width input box — hidden while a dialog is active (dialog has its own
           input row) or while the model picker is open. Hiding it when the dialog
           shows lets the dialog sit at the visual bottom instead of stranding an
           empty input below it. */}
-      {!inPicker && !permissionRequest && !askUserRequest && (
+      {!permissionRequest && !askUserRequest && (
         <InputBox
           input={input}
           setInput={setInput}
@@ -2138,13 +2153,14 @@ function RunCodeApp({
           sessionCost={totalCost}
           queued={queuedInputs[0] || undefined}
           queuedCount={queuedInputs.length}
-          focused={!permissionRequest && !askUserRequest}
-          busy={!askUserRequest && (waiting || thinking || tools.size > 0)}
+          focused={!inPicker && ready && !permissionRequest && !askUserRequest}
+          busy={!inPicker && !askUserRequest && (waiting || thinking || tools.size > 0)}
           awaitingApproval={!!permissionRequest}
           awaitingAnswer={!!askUserRequest}
           contextPct={contextPct}
           vimMode={vimEnabled}
           onVimModeChange={setCurrentVimMode}
+          placeholderOverride={inPicker ? 'Select a model above · ↑↓ choose · Enter select · Esc cancel' : undefined}
         />
       )}
     </Box>
@@ -2182,6 +2198,7 @@ export function launchInkUI(opts: {
   let abortCallback: (() => void) | null = null;
   const restoreTerminalAutoWrap = disableTerminalAutoWrap();
   const restoreBracketedPaste = enableBracketedPaste();
+  const restoreTranscriptMouseScroll = enableTranscriptMouseScroll();
   let cleanedUp = false;
   let instance: ReturnType<typeof render> | undefined;
 
@@ -2189,6 +2206,7 @@ export function launchInkUI(opts: {
     if (cleanedUp) return;
     cleanedUp = true;
     mouse.disable();
+    restoreTranscriptMouseScroll?.();
     restoreBracketedPaste?.();
     restoreTerminalAutoWrap?.();
     instance?.unmount();
@@ -2196,6 +2214,7 @@ export function launchInkUI(opts: {
 
   instance = render(
     <RunCodeApp
+      version={opts.version}
       initialModel={opts.model}
       workDir={opts.workDir}
       walletAddress={opts.walletAddress || 'not set — run: franklin setup'}
@@ -2220,7 +2239,13 @@ export function launchInkUI(opts: {
         cleanup();
       }}
     />,
-    { exitOnCtrlC: false }
+    {
+      exitOnCtrlC: false,
+      // Keep Franklin in the terminal's alternate screen so mouse-wheel
+      // scrollback cannot reveal the shell/session behind the live UI. Ink
+      // restores the original terminal screen when Franklin exits.
+      alternateScreen: process.stdin.isTTY && process.stdout.isTTY,
+    }
   );
 
   return {

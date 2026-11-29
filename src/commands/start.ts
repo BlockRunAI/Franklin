@@ -21,6 +21,7 @@ import { connectMcpServers, disconnectMcpServers, getMcpServerInstructions } fro
 import { ensureCodegraphIndex } from '../mcp/codegraph.js';
 import type { AgentConfig, Dialogue, StreamTurnDone } from '../agent/types.js';
 import { readEvmBalance } from '../wallet/manager.js';
+import { buildResumeTranscript } from '../session/resume-transcript.js';
 
 interface StartOptions {
   model?: string;
@@ -228,9 +229,11 @@ export async function startCommand(options: StartOptions) {
     return;
   }
 
-  // Show the active model at startup. No paid/free framing — Franklin is the
-  // agent with a wallet; spending is the point, not a warning.
-  console.log(chalk.dim(`  Model: ${model}\n`));
+  const interactiveTty = process.stdin.isTTY;
+
+  // Show the active model at startup on normal-height terminals. Compact panes
+  // already show the model, wallet balance, and chain in the composer footer.
+  if (!interactiveTty) console.log(chalk.dim(`  Model: ${model}\n`));
 
   // Auto-create wallet if needed (no interruption — free models work without funding)
   let walletAddress = '';
@@ -238,17 +241,21 @@ export async function startCommand(options: StartOptions) {
     const wallet = await getOrCreateSolanaWallet();
     walletAddress = wallet.address;
     if (wallet.isNew) {
-      console.log(chalk.green('  Wallet created automatically.'));
-      console.log(chalk.dim(`  Address: ${wallet.address}`));
-      console.log(chalk.dim('  Free models work now. Fund with USDC for paid models.\n'));
+      if (!interactiveTty) {
+        console.log(chalk.green('  Wallet created automatically.'));
+        console.log(chalk.dim(`  Address: ${wallet.address}`));
+        console.log(chalk.dim('  Free models work now. Fund with USDC for paid models.\n'));
+      }
     }
   } else {
     const wallet = getOrCreateWallet();
     walletAddress = wallet.address;
     if (wallet.isNew) {
-      console.log(chalk.green('  Wallet created automatically.'));
-      console.log(chalk.dim(`  Address: ${wallet.address}`));
-      console.log(chalk.dim('  Free models work now. Fund with USDC for paid models.\n'));
+      if (!interactiveTty) {
+        console.log(chalk.green('  Wallet created automatically.'));
+        console.log(chalk.dim(`  Address: ${wallet.address}`));
+        console.log(chalk.dim('  Free models work now. Fund with USDC for paid models.\n'));
+      }
     }
   }
 
@@ -260,7 +267,7 @@ export async function startCommand(options: StartOptions) {
     } catch { /* migration is optional */ }
   }
 
-  printBanner(version);
+  if (!interactiveTty) printBanner(version);
   // Auto-start panel in background unless explicitly disabled.
   // Binds loopback-only (wallet secrets on /api/wallet/secret — never expose on LAN).
   let panelUrl: string | undefined;
@@ -270,11 +277,13 @@ export async function startCommand(options: StartOptions) {
 
   // Session info — aligned, minimal. Model + balance live in the input bar below.
   // Full wallet address is shown so the user can copy-paste it to fund the wallet.
-  console.log(chalk.dim('  Wallet:    ') + (walletAddress || chalk.yellow('not set')));
-  console.log(chalk.dim('  Dir:       ') + workDir);
-  console.log(chalk.dim('  Dashboard: ') + (panelUrl ? chalk.cyan(panelUrl) : chalk.cyan('franklin panel')));
-  console.log(chalk.dim('  Help:      ') + chalk.cyan('/help'));
-  console.log('');
+  if (!interactiveTty) {
+    console.log(chalk.dim('  Wallet:    ') + (walletAddress || chalk.yellow('not set')));
+    console.log(chalk.dim('  Dir:       ') + workDir);
+    console.log(chalk.dim('  Dashboard: ') + (panelUrl ? chalk.cyan(panelUrl) : chalk.cyan('franklin panel')));
+    console.log(chalk.dim('  Help:      ') + chalk.cyan('/help'));
+    console.log('');
+  }
 
   // Balance fetcher — used at startup and after each turn.
   //
@@ -331,7 +340,9 @@ export async function startCommand(options: StartOptions) {
     try {
       mcpTools = await connectMcpServers(mcpConfig, options.debug);
       if (mcpTools.length > 0) {
-        console.log(chalk.dim(`  MCP:    ${mcpTools.length} tools from ${mcpServerCount} server(s)`));
+        if (!interactiveTty) {
+          console.log(chalk.dim(`  MCP:    ${mcpTools.length} tools from ${mcpServerCount} server(s)`));
+        }
       }
       // Fold each connected server's playbook (from its initialize response)
       // into the system prompt. For CodeGraph this is what drives the agent to
@@ -442,7 +453,7 @@ export async function startCommand(options: StartOptions) {
     bootstrapFromClaudeConfig(client).catch(() => {});
   }).catch(() => {});
 
-  // Use Ink UI if TTY, fallback to basic readline for piped input
+  // Use Ink for interactive terminals; piped input uses the basic line UI.
   if (process.stdin.isTTY) {
     await runWithInkUI(agentConfig, model, workDir, version, walletInfo, (cb) => {
       onBalanceFetched = cb;
@@ -515,39 +526,6 @@ async function runOneShot(agentConfig: AgentConfig, prompt: string): Promise<num
     }
   });
   return exitCode;
-}
-
-function buildResumeTranscript(history: Dialogue[]): Array<{ role: 'user' | 'assistant'; text: string }> {
-  const entries = history
-    .map((msg) => {
-      const text = extractVisibleText(msg).replace(/\s+/g, ' ').trim();
-      if (!text) return null;
-      return { role: msg.role, text: text.length > 180 ? `${text.slice(0, 177)}...` : text };
-    })
-    .filter((entry): entry is { role: 'user' | 'assistant'; text: string } => entry !== null);
-
-  if (entries.length === 0) return [];
-
-  const started = entries.slice(0, 4);
-  const recentStart = entries.length > 10 ? -6 : 4;
-  const recent = entries.slice(recentStart);
-
-  return entries.length > 10
-    ? [...started, { role: 'assistant', text: '...' }, ...recent]
-    : [...started, ...recent];
-}
-
-function extractVisibleText(msg: Dialogue): string {
-  if (typeof msg.content === 'string') return msg.content;
-  if (!Array.isArray(msg.content)) return '';
-
-  return msg.content
-    .map((part) => {
-      if ('type' in part && part.type === 'text') return part.text;
-      return '';
-    })
-    .filter(Boolean)
-    .join('\n');
 }
 
 // ─── Ink UI (interactive terminal) ─────────────────────────────────────────
