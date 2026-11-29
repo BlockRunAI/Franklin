@@ -28,6 +28,7 @@ import { formatTokens, shortModelName } from '../stats/format.js';
 import { mouse, forceDisableMouseTracking, type MouseEvent as TermMouseEvent } from './mouse.js';
 import { resolveAskUserAnswer } from './ask-user-answer.js';
 import { looksLikeImagePasteStub } from './paste-heuristics.js';
+import { completePartialSlashCommand, getSlashCommandSuggestions } from './slash-suggestions.js';
 
 // ─── Full-width input box ──────────────────────────────────────────────────
 
@@ -858,8 +859,10 @@ function RunCodeApp({
   // terminal scrollback (via ansiEscapes.clearTerminal → \x1b[3J) whenever the
   // dynamic output exceeds rows, so any tall live region (streaming text,
   // model picker) must be windowed to preserve "scroll to the start" history.
-  const { rows: termRows } = useTerminalSize();
+  const { cols: termCols, rows: termRows } = useTerminalSize();
   const [input, setInput] = useState('');
+  const slashSuggestions = useMemo(() => getSlashCommandSuggestions(input), [input]);
+  const [slashSuggestionIdx, setSlashSuggestionIdx] = useState(0);
   const [streamText, setStreamText] = useState('');
   const [thinking, setThinking] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -923,6 +926,8 @@ function RunCodeApp({
   const [permissionRequest, setPermissionRequest] = useState<PermissionRequest | null>(null);
   const [askUserRequest, setAskUserRequest] = useState<AskUserRequest | null>(null);
   const [askUserInput, setAskUserInput] = useState('');
+
+  useEffect(() => { setSlashSuggestionIdx(0); }, [input]);
 
   // Ring the terminal bell exactly once when a permission/askUser dialog
   // first appears. Helpful when the user has Franklin in a background
@@ -1184,13 +1189,26 @@ function RunCodeApp({
 
   // Tab key: toggle expand/collapse on the last completed tool
   useInput((_ch, key) => {
-    if (key.tab && expandableTool) {
-      setExpandableTool(prev => prev ? { ...prev, expanded: !prev.expanded } : null);
+    if (!key.tab) return;
+    if (slashSuggestions.length > 0) {
+      const suggestion = slashSuggestions[slashSuggestionIdx] ?? slashSuggestions[0];
+      if (suggestion) {
+        setInput(`${suggestion.command} `);
+        setHistoryIdx(-1);
+      }
+      return;
     }
+    if (expandableTool) setExpandableTool(prev => prev ? { ...prev, expanded: !prev.expanded } : null);
   }, { isActive: mode === 'input' && !permissionRequest && !askUserRequest });
 
   // Input history: Up/Down arrow when in ready input mode
   useInput((_ch, key) => {
+    if (slashSuggestions.length > 0 && (key.upArrow || key.downArrow)) {
+      setSlashSuggestionIdx(index => key.upArrow
+        ? Math.max(0, index - 1)
+        : Math.min(slashSuggestions.length - 1, index + 1));
+      return;
+    }
     if (key.upArrow && inputHistory.length > 0) {
       const newIdx = historyIdx < 0 ? inputHistory.length - 1 : Math.max(0, historyIdx - 1);
       setHistoryIdx(newIdx);
@@ -1208,7 +1226,11 @@ function RunCodeApp({
   }, { isActive: ready && mode === 'input' });
 
   const handleSubmit = useCallback((value: string) => {
-    const trimmed = value.trim();
+    const submitted = value.trim();
+    // Enter on a highlighted partial slash suggestion means the user selected
+    // that command. Dispatch it now rather than turning it into a prompt or
+    // requiring a second Enter after autocomplete.
+    const trimmed = completePartialSlashCommand(submitted, slashSuggestionIdx) ?? submitted;
     if (!trimmed) return;
 
     // Exit commands bypass the busy-queue gate — if the user wants out,
@@ -1373,7 +1395,7 @@ function RunCodeApp({
     turnSavingsRef.current = undefined;
     turnCtxPctRef.current = undefined;
     onSubmit(decodePromptValue(trimmed).trim());
-  }, [ready, currentModel, totalCost, onSubmit, onModelChange, requestExit, lastPrompt, inputHistory, showStatus]);
+  }, [ready, currentModel, totalCost, onSubmit, onModelChange, requestExit, lastPrompt, inputHistory, showStatus, slashSuggestionIdx]);
 
   // Mouse support — OFF by default because Node stdin is shared: mouse escape
   // sequences leak into Ink's input handler as typed text. Opt in with
@@ -1627,6 +1649,13 @@ function RunCodeApp({
   // opens/closes. The picker is rendered inline below scrollback, and the
   // InputBox is hidden while it's active.
   const inPicker = mode === 'model-picker';
+  const slashWindowSize = 6;
+  const slashWindowMaxStart = Math.max(0, slashSuggestions.length - slashWindowSize);
+  const slashWindowStart = Math.min(
+    slashWindowMaxStart,
+    Math.max(0, slashSuggestionIdx - Math.floor(slashWindowSize / 2)),
+  );
+  const slashWindowEnd = Math.min(slashSuggestions.length, slashWindowStart + slashWindowSize);
 
   return (
     <Box flexDirection="column">
@@ -2127,7 +2156,44 @@ function RunCodeApp({
           shows lets the dialog sit at the visual bottom instead of stranding an
           empty input below it. */}
       {!inPicker && !permissionRequest && !askUserRequest && (
-        <InputBox
+        <>
+          {mode === 'input' && ready && slashSuggestions.length > 0 && (
+          <Box
+            flexDirection="column"
+            borderStyle="round"
+            borderColor="cyan"
+            borderDimColor
+            paddingX={1}
+            width={Math.max(20, termCols - 2)}
+          >
+            <Box marginBottom={1}>
+              <Text color="cyan" bold>Commands</Text>
+              <Text dimColor>  ·  ↑↓ select  ·  Tab complete  ·  Enter run</Text>
+            </Box>
+            {slashWindowStart > 0 && (
+              <Text dimColor>  ↑ {slashWindowStart} more above</Text>
+            )}
+            {slashSuggestions.slice(slashWindowStart, slashWindowEnd).map((item, offset) => {
+              const index = slashWindowStart + offset;
+              const selected = index === slashSuggestionIdx;
+              return (
+                <Box key={item.command}>
+                  <Text color={selected ? 'cyan' : undefined} bold={selected}>
+                    {selected ? '› ' : '  '}{item.command.padEnd(22)}
+                  </Text>
+                  <Text dimColor>{item.description}</Text>
+                </Box>
+              );
+            })}
+            {slashWindowEnd < slashSuggestions.length && (
+              <Text dimColor>  ↓ {slashSuggestions.length - slashWindowEnd} more below</Text>
+            )}
+            {slashSuggestions.length > 6 && (
+              <Text dimColor>  Keep typing to filter commands</Text>
+            )}
+            </Box>
+          )}
+          <InputBox
           input={input}
           setInput={setInput}
           onSubmit={handleSubmit}
@@ -2146,6 +2212,7 @@ function RunCodeApp({
           vimMode={vimEnabled}
           onVimModeChange={setCurrentVimMode}
         />
+        </>
       )}
     </Box>
   );
