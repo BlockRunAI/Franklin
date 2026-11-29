@@ -314,6 +314,10 @@ const MODEL_CONTEXT_WINDOWS: Record<string, number> = {
   'zai/glm-5.1': 200_000,
   'zai/glm-5': 200_000,
   'zai/glm-5-turbo': 200_000,
+  // K3.1 Pro: the `kimi` alias since 2026-11-27. Catalog context_window
+  // 1048576 (2026-11-28). Without this row a cold catalog cache fell through
+  // to the 128k default and compacted the 1M window ~8x too early.
+  'moonshot/kimi-k3.1-pro': 1_048_576,
   'moonshot/kimi-k3': 1_048_576,
   // K2.x: hidden from /v1/models, still served (probed 2026-08-29).
   'moonshot/kimi-k2.7': 256_000,

@@ -101,6 +101,9 @@ const MODEL_MAX_OUTPUT: Record<string, number> = {
   // left users with 4× headroom on the table for long-form coding outputs
   // and dashboard scaffolds the model can otherwise emit in a single response.
   'moonshot/kimi-k3': 65_536,
+  // K3.1 Pro (the `kimi` alias since 2026-11-27): catalog max_output 65536
+  // (2026-11-28). Pinned so a cold catalog cache does not fall to the 16K cap.
+  'moonshot/kimi-k3.1-pro': 65_536,
   'moonshot/kimi-k2.7': 65_536,
   'moonshot/kimi-k2.6': 65_536,
   // Qwen3.7 Max — gateway model entry reports max_output: 65536. Same 4×
