@@ -57,6 +57,8 @@ export interface UsagePage {
   rows: UsageRow[];
   /** Days the gateway could not list. Surface these; never treat as empty. */
   unavailableDays: string[];
+  /** Paging stopped at the cap with a cursor left over: rows were not read. */
+  truncated: boolean;
 }
 
 /** Max rows the endpoint will return per page. */
@@ -134,7 +136,7 @@ export async function fetchUsage(opts: {
     if (!cursor) break;
   }
 
-  return { rows, unavailableDays: [...unavailableDays] };
+  return { rows, unavailableDays: [...unavailableDays], truncated: cursor !== null };
 }
 
 export interface UsageTotals {
@@ -171,6 +173,8 @@ export interface Reconciliation {
   unjoinable: number;
   totals: UsageTotals;
   unavailableDays: string[];
+  /** The ledger read was cut off, so the totals are partial. */
+  truncated: boolean;
 }
 
 /**
@@ -209,5 +213,5 @@ export function reconcile(
     matched.push({ row, localUsd, deltaUsd: localUsd - row.costUsd });
   }
 
-  return { matched, missingLocally, unjoinable, totals: summarize(ledger.rows), unavailableDays: ledger.unavailableDays };
+  return { matched, missingLocally, unjoinable, totals: summarize(ledger.rows), unavailableDays: ledger.unavailableDays, truncated: ledger.truncated };
 }

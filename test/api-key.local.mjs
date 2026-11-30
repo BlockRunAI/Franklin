@@ -886,6 +886,27 @@ test('usage follows the cursor and never parses it', async () => {
   clean();
 });
 
+test('a ledger cut off at the page cap is marked truncated, a complete one is not', async () => {
+  const { fetchUsage, reconcile } = await import('../dist/payments/usage.js');
+  clean(); process.env.BLOCKRUN_API_KEY = VALID_KEY; auth.resetPayModeCache();
+  const pages = (n, lastCursor) => Array.from({ length: n }, (_, i) => ({
+    object: 'list', data: [usageRow({ id: `r${i}` })], unavailable_days: [],
+    next_cursor: i === n - 1 ? lastCursor : `c${i}`,
+  }));
+
+  mockUsage(pages(40, 'more'));
+  const short = await fetchUsage({});
+  mockUsage(pages(40, null));
+  const full = await fetchUsage({});
+  globalThis.fetch = realFetch;
+
+  assert.equal(short.rows.length, 40, 'the page cap still applies');
+  assert.equal(short.truncated, true, 'a cursor left over means rows were not read');
+  assert.equal(reconcile(short, []).truncated, true, 'the mark reaches the --json output');
+  assert.equal(full.truncated, false, 'ending exactly at the cap is complete');
+  clean();
+});
+
 test('pending is not a settled zero, and free rows are counted not hidden', async () => {
   const { summarize } = await import('../dist/payments/usage.js');
   const { fetchUsage } = await import('../dist/payments/usage.js');
