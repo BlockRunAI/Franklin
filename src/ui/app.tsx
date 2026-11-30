@@ -620,9 +620,11 @@ function enableTranscriptMouseScroll(): (() => void) | undefined {
   // Mouse reporting makes the terminal hand wheel events to Franklin, but it
   // also suspends plain click-drag selection (Shift/Option-drag still works).
   // FRANKLIN_MOUSE=0 opts out entirely; PgUp/PgDn keep scrolling the chat.
+  // Clear any tracking a crashed earlier process left on, even when opted
+  // out, or its reports would arrive as typed garbage.
+  forceDisableMouseTracking();
   if (process.env.FRANKLIN_MOUSE === '0') return undefined;
 
-  forceDisableMouseTracking();
   const disable = '\x1b[?1006l\x1b[?1000l';
   let restored = false;
   const restore = () => {
@@ -1075,10 +1077,10 @@ function RunCodeApp({
   useEffect(() => {
     const grew = transcriptRows.length - prevTranscriptRowCountRef.current;
     prevTranscriptRowCountRef.current = transcriptRows.length;
-    if (grew === 0) return;
     // Rows can also shrink (wider terminal re-wraps, the entry cap trims old
-    // entries): pull the offset back with them and keep it in range, or a
-    // stale offset would jump the view to the very first row.
+    // entries): pull the offset back with them. The viewport itself grows when
+    // the live area empties at the end of a turn. Either way keep the offset in
+    // range, or a stale one pins a short window to the bottom of a tall box.
     const maxOffset = Math.max(0, transcriptRows.length - transcriptVisibleRows);
     setTranscriptScrollFromBottom(offset => (offset > 0 ? Math.min(maxOffset, Math.max(0, offset + grew)) : 0));
   }, [transcriptRows.length, transcriptVisibleRows]);
@@ -1554,7 +1556,7 @@ function RunCodeApp({
     // Preserve the final tool result in the transcript before clearing.
     setExpandableTool(prev => {
       if (prev) {
-        setCompletedTools(prev2 => [...prev2, { ...prev, expanded: false }]);
+        setCompletedTools(prev2 => (prev2.some(t => t.key === prev.key) ? prev2 : [...prev2, { ...prev, expanded: false }]));
         commitToolResult(prev);
       }
       return null;
@@ -1699,7 +1701,7 @@ function RunCodeApp({
                 // Preserve the previous result in chat; keep the latest expandable.
                 setExpandableTool(prevExpTool => {
                   if (prevExpTool) {
-                    setCompletedTools(prev2 => [...prev2, { ...prevExpTool, expanded: false }]);
+                    setCompletedTools(prev2 => (prev2.some(t => t.key === prevExpTool.key) ? prev2 : [...prev2, { ...prevExpTool, expanded: false }]));
                     commitToolResult(prevExpTool);
                   }
                   return completed;
@@ -1759,7 +1761,7 @@ function RunCodeApp({
             // Preserve the final tool result before committing the response.
             setExpandableTool(prev => {
               if (prev) {
-                setCompletedTools(prev2 => [...prev2, { ...prev, expanded: false }]);
+                setCompletedTools(prev2 => (prev2.some(t => t.key === prev.key) ? prev2 : [...prev2, { ...prev, expanded: false }]));
                 commitToolResult(prev);
               }
               return null;
