@@ -9,7 +9,7 @@ import { retryFetchBalance } from './balance-retry.js';
 import { flushStats, loadStats, getLiveSpendUsd } from '../stats/tracker.js';
 import { OPUS_PRICING, tokenCostUsd } from '../pricing.js';
 import { loadConfig } from './config.js';
-import { printBanner } from '../banner.js';
+import { printBanner, getUpdateNoticeLines } from '../banner.js';
 import { assembleInstructions } from '../agent/context.js';
 import { interactiveSession } from '../agent/loop.js';
 import { allCapabilities, createSubAgentCapability } from '../tools/index.js';
@@ -46,6 +46,21 @@ interface StartOptions {
 
 export async function startCommand(options: StartOptions) {
   const version = options.version ?? '1.0.0';
+
+  // The interactive UI runs in the terminal's alternate screen, so anything
+  // printed before it launches would sit hidden behind it until exit. Startup
+  // notices go through notice()/noticeError(): printed directly on the plain
+  // line UI and --prompt runs, and shown as the first transcript lines in Ink.
+  const useInkUi = !!process.stdin.isTTY && !options.prompt;
+  const startupNotes: string[] = [];
+  const notice = (line = '') => {
+    if (useInkUi) startupNotes.push(line);
+    else console.log(line);
+  };
+  const noticeError = (line: string) => {
+    if (useInkUi) startupNotes.push(line);
+    else console.error(line);
+  };
 
   // Early-validate explicit resume ID so a typo fails fast — before wallet
   // creation, banner, or MCP connection. Also resolve unambiguous prefixes so
@@ -94,7 +109,7 @@ export async function startCommand(options: StartOptions) {
     const { loadSessionMeta } = await import('../session/storage.js');
     const sessMeta = loadSessionMeta(resumeIdEarly);
     if (sessMeta?.chain && sessMeta.chain !== chain) {
-      console.log(chalk.dim(`  Restoring session's chain: ${sessMeta.chain} (default was ${chain}; session is wallet-bound to ${sessMeta.chain})`));
+      notice(chalk.dim(`  Restoring session's chain: ${sessMeta.chain} (default was ${chain}; session is wallet-bound to ${sessMeta.chain})`));
       chain = sessMeta.chain;
     } else if (sessMeta?.chain) {
       chain = sessMeta.chain;
@@ -169,10 +184,10 @@ export async function startCommand(options: StartOptions) {
         'Do not claim you resumed or modified the source agent session. This is a new Franklin session with imported context awareness.',
         'If the next action is clear, offer to proceed; if it is not clear, ask one concise question.',
       ].join('\n');
-      console.log(chalk.green(`  Imported ${source} context into Franklin session ${imported.sessionId.slice(0, 24)}…`));
-      console.log(chalk.dim(`  Source session: ${imported.imported.id}`));
-      if (imported.imported.cwd) console.log(chalk.dim(`  Dir: ${workDir}`));
-      console.log('');
+      notice(chalk.green(`  Imported ${source} context into Franklin session ${imported.sessionId.slice(0, 24)}…`));
+      notice(chalk.dim(`  Source session: ${imported.imported.id}`));
+      if (imported.imported.cwd) notice(chalk.dim(`  Dir: ${workDir}`));
+      notice();
     } catch (err) {
       console.error(chalk.red((err as Error).message));
       process.exitCode = 1;
@@ -229,11 +244,10 @@ export async function startCommand(options: StartOptions) {
     return;
   }
 
-  const interactiveTty = process.stdin.isTTY;
-
-  // Show the active model at startup on normal-height terminals. Compact panes
-  // already show the model, wallet balance, and chain in the composer footer.
-  if (!interactiveTty) console.log(chalk.dim(`  Model: ${model}\n`));
+  // Show the active model at startup. No paid/free framing — Franklin is the
+  // agent with a wallet; spending is the point, not a warning.
+  notice(chalk.dim(`  Model: ${model}`));
+  notice();
 
   // Auto-create wallet if needed (no interruption — free models work without funding)
   let walletAddress = '';
@@ -241,21 +255,19 @@ export async function startCommand(options: StartOptions) {
     const wallet = await getOrCreateSolanaWallet();
     walletAddress = wallet.address;
     if (wallet.isNew) {
-      if (!interactiveTty) {
-        console.log(chalk.green('  Wallet created automatically.'));
-        console.log(chalk.dim(`  Address: ${wallet.address}`));
-        console.log(chalk.dim('  Free models work now. Fund with USDC for paid models.\n'));
-      }
+      notice(chalk.green('  Wallet created automatically.'));
+      notice(chalk.dim(`  Address: ${wallet.address}`));
+      notice(chalk.dim('  Free models work now. Fund with USDC for paid models.'));
+      notice();
     }
   } else {
     const wallet = getOrCreateWallet();
     walletAddress = wallet.address;
     if (wallet.isNew) {
-      if (!interactiveTty) {
-        console.log(chalk.green('  Wallet created automatically.'));
-        console.log(chalk.dim(`  Address: ${wallet.address}`));
-        console.log(chalk.dim('  Free models work now. Fund with USDC for paid models.\n'));
-      }
+      notice(chalk.green('  Wallet created automatically.'));
+      notice(chalk.dim(`  Address: ${wallet.address}`));
+      notice(chalk.dim('  Free models work now. Fund with USDC for paid models.'));
+      notice();
     }
   }
 
@@ -267,7 +279,10 @@ export async function startCommand(options: StartOptions) {
     } catch { /* migration is optional */ }
   }
 
-  if (!interactiveTty) printBanner(version);
+  // Ink draws the banner itself as the first rows of the transcript; it only
+  // needs the update notice (which also kicks off the next version check).
+  if (useInkUi) startupNotes.push(...getUpdateNoticeLines());
+  else printBanner(version);
   // Auto-start panel in background unless explicitly disabled.
   // Binds loopback-only (wallet secrets on /api/wallet/secret — never expose on LAN).
   let panelUrl: string | undefined;
@@ -277,13 +292,16 @@ export async function startCommand(options: StartOptions) {
 
   // Session info — aligned, minimal. Model + balance live in the input bar below.
   // Full wallet address is shown so the user can copy-paste it to fund the wallet.
-  if (!interactiveTty) {
-    console.log(chalk.dim('  Wallet:    ') + (walletAddress || chalk.yellow('not set')));
-    console.log(chalk.dim('  Dir:       ') + workDir);
-    console.log(chalk.dim('  Dashboard: ') + (panelUrl ? chalk.cyan(panelUrl) : chalk.cyan('franklin panel')));
-    console.log(chalk.dim('  Help:      ') + chalk.cyan('/help'));
-    console.log('');
+  notice(chalk.dim('  Wallet:    ') + (walletAddress || chalk.yellow('not set')));
+  notice(chalk.dim('  Dir:       ') + workDir);
+  notice(chalk.dim('  Dashboard: ') + (panelUrl ? chalk.cyan(panelUrl) : chalk.cyan('franklin panel')));
+  notice(chalk.dim('  Help:      ') + chalk.cyan('/help'));
+  if (useInkUi) {
+    notice(chalk.dim('  Scroll:    ') + (process.env.FRANKLIN_MOUSE === '0'
+      ? 'PgUp/PgDn'
+      : 'mouse wheel or PgUp/PgDn' + chalk.dim('  ·  hold Shift (⌥ Option on macOS) to select text')));
   }
+  notice();
 
   // Balance fetcher — used at startup and after each turn.
   //
@@ -340,9 +358,7 @@ export async function startCommand(options: StartOptions) {
     try {
       mcpTools = await connectMcpServers(mcpConfig, options.debug);
       if (mcpTools.length > 0) {
-        if (!interactiveTty) {
-          console.log(chalk.dim(`  MCP:    ${mcpTools.length} tools from ${mcpServerCount} server(s)`));
-        }
+        notice(chalk.dim(`  MCP:    ${mcpTools.length} tools from ${mcpServerCount} server(s)`));
       }
       // Fold each connected server's playbook (from its initialize response)
       // into the system prompt. For CodeGraph this is what drives the agent to
@@ -353,7 +369,7 @@ export async function startCommand(options: StartOptions) {
       }
     } catch (err) {
       if (options.debug) {
-        console.error(chalk.yellow(`  MCP error: ${(err as Error).message}`));
+        noticeError(chalk.yellow(`  MCP error: ${(err as Error).message}`));
       }
     }
   }
@@ -386,7 +402,7 @@ export async function startCommand(options: StartOptions) {
       resumeSessionId = options.resume;
     } else if (options.continue) {
       if (!continueResolvedId) {
-        console.error(chalk.yellow(`  No prior session found in ${workDir} — starting a new one.`));
+        noticeError(chalk.yellow(`  No prior session found in ${workDir} — starting a new one.`));
       } else {
         resumeSessionId = continueResolvedId;
       }
@@ -394,7 +410,7 @@ export async function startCommand(options: StartOptions) {
       // --resume with no value → interactive picker
       const picked = await pickSession({ workDir });
       if (!picked) {
-        console.error(chalk.dim('  No session picked — starting a new one.'));
+        noticeError(chalk.dim('  No session picked — starting a new one.'));
       } else {
         resumeSessionId = picked;
       }
@@ -404,8 +420,9 @@ export async function startCommand(options: StartOptions) {
       const meta = loadSessionMeta(resumeSessionId);
       const history = loadSessionHistory(resumeSessionId);
       const when = meta ? new Date(meta.updatedAt).toLocaleString() : 'unknown';
-      console.log(chalk.green(`  Resuming session ${resumeSessionId.slice(0, 24)}…`));
-      console.log(chalk.dim(`  ${history.length} messages · last active ${when}\n`));
+      notice(chalk.green(`  Resuming session ${resumeSessionId.slice(0, 24)}…`));
+      notice(chalk.dim(`  ${history.length} messages · last active ${when}`));
+      notice();
       resumeTranscript = buildResumeTranscript(history);
     }
   }
@@ -457,7 +474,7 @@ export async function startCommand(options: StartOptions) {
   if (process.stdin.isTTY) {
     await runWithInkUI(agentConfig, model, workDir, version, walletInfo, (cb) => {
       onBalanceFetched = cb;
-    }, fetchBalance, importedKickoffPrompt, resumeTranscript);
+    }, fetchBalance, importedKickoffPrompt, resumeTranscript, startupNotes);
   } else {
     await runWithBasicUI(agentConfig, model, workDir, importedKickoffPrompt);
   }
@@ -540,12 +557,14 @@ async function runWithInkUI(
   fetchBalance?: () => Promise<string>,
   initialInput?: string,
   initialTranscript?: Array<{ role: 'user' | 'assistant'; text: string }>,
+  startupNotes?: string[],
 ) {
   const startSnapshot = snapshotStats();
   const ui = launchInkUI({
     model,
     workDir,
     version,
+    startupNotes,
     walletAddress: walletInfo?.address,
     walletBalance: walletInfo?.balance,
     initialTranscript,

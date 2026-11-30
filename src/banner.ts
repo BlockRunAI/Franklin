@@ -97,26 +97,30 @@ function padVisible(s: string, targetWidth: number): string {
 
 export function printBanner(version: string): void {
   for (const line of getBannerLines(version)) console.log(line);
+  for (const line of getUpdateNoticeLines()) console.log(line);
+}
 
-  // Kick off a background refresh for *next* startup, and print a hint now
-  // if the cache already knows about a newer version. All wrapped in
-  // try/catch because a banner should never be the reason startup breaks.
+/**
+ * Kick off a background refresh for *next* startup, and return a hint now if
+ * the cache already knows about a newer version. The interactive UI renders
+ * these lines in its transcript; printBanner prints them. Wrapped in
+ * try/catch because a banner should never be the reason startup breaks.
+ */
+export function getUpdateNoticeLines(): string[] {
   try {
     kickoffVersionCheck();
     const update = getAvailableUpdate();
-    if (update) {
-      console.log(
-        chalk.yellow('⟳ ') +
+    if (!update) return [];
+    return [
+      chalk.yellow('⟳ ') +
         chalk.bold(`Franklin Agent ${update.latest}`) +
         chalk.dim(` available — you have ${update.current}`),
-      );
-      console.log(
-        chalk.dim('  Run: ') +
-        chalk.bold('npm install -g @blockrun/franklin@latest'),
-      );
-      console.log('');
-    }
-  } catch { /* version-check is best-effort; never block startup */ }
+      chalk.dim('  Run: ') + chalk.bold('npm install -g @blockrun/franklin@latest'),
+      '',
+    ];
+  } catch {
+    return []; /* version-check is best-effort; never block startup */
+  }
 }
 
 export function getBannerLines(
@@ -225,8 +229,7 @@ function textOnlyBannerLines(version: string): string[] {
   }
   lines.push(
     chalk.bold.hex(GOLD_START)('  blockrun.ai') +
-      chalk.dim('  ·  The AI agent with a wallet  ·  v' + version) +
-      ''
+      chalk.dim('  ·  The AI agent with a wallet  ·  v' + version),
   );
   lines.push('');
   return lines;
