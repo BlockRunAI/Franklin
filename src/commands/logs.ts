@@ -44,10 +44,8 @@ export function logsCommand(options: {
 
   if (options.follow) {
     // Tail -f mode: print last N lines then watch for changes
-    printLastLines(tailLines);
+    let lastSize = printLastLines(tailLines);
     console.log(chalk.dim('--- watching for new entries (ctrl+c to stop) ---'));
-
-    let lastSize = fs.statSync(LOG_FILE).size;
     const watcher = setInterval(() => {
       try {
         const stat = fs.statSync(LOG_FILE);
@@ -76,7 +74,7 @@ export function logsCommand(options: {
   }
 }
 
-function printLastLines(n: number) {
+function printLastLines(n: number): number {
   try {
     // Logger self-rotates to franklin-debug.log.1 when the live log
     // crosses 10MB. Stitch the archive on first so requests for "last N"
@@ -85,8 +83,8 @@ function printLastLines(n: number) {
     // lines have been written since rotation, even though the archive
     // is sitting right next to it.
     const archive = fs.existsSync(ARCHIVE_LOG_FILE) ? fs.readFileSync(ARCHIVE_LOG_FILE, 'utf-8') : '';
-    const live = fs.existsSync(LOG_FILE) ? fs.readFileSync(LOG_FILE, 'utf-8') : '';
-    const lines = (archive + live).split('\n').filter(Boolean);
+    const live = fs.existsSync(LOG_FILE) ? fs.readFileSync(LOG_FILE) : undefined;
+    const lines = (archive + (live?.toString('utf-8') ?? '')).split('\n').filter(Boolean);
     const start = Math.max(0, lines.length - n);
     const slice = lines.slice(start);
 
@@ -102,7 +100,9 @@ function printLastLines(n: number) {
       );
       console.log(colored);
     }
+    return live?.length ?? 0;
   } catch {
     console.log(chalk.dim('Could not read log file.'));
+    return 0;
   }
 }
