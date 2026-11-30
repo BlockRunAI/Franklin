@@ -58,7 +58,8 @@ test('transcript viewport: row keys are unique across messages', () => {
 });
 
 test('transcript viewport: CJK text wraps by display width and loses nothing', () => {
-  const msg = '比特币今天突破了新高，以太坊跟随上涨。我建议把仓位控制在百分之二十以内，并设置止损在九万美元附近，等待回调确认后再加仓。';
+  // Chinese sample kept as \u escapes: the repo bans CJK literals in tracked files.
+  const msg = '\u6bd4\u7279\u5e01\u4eca\u5929\u7a81\u7834\u4e86\u65b0\u9ad8\uff0c\u4ee5\u592a\u574a\u8ddf\u968f\u4e0a\u6da8\u3002\u6211\u5efa\u8bae\u628a\u4ed3\u4f4d\u63a7\u5236\u5728\u767e\u5206\u4e4b\u4e8c\u5341\u4ee5\u5185\uff0c\u5e76\u8bbe\u7f6e\u6b62\u635f\u5728\u4e5d\u4e07\u7f8e\u5143\u9644\u8fd1\uff0c\u7b49\u5f85\u56de\u8c03\u786e\u8ba4\u540e\u518d\u52a0\u4ed3\u3002';
   const width = 80;
   const rows = buildTranscriptRows([{ key: 'assistant-1', text: msg, tokens: noTokens, cost: 0 }], width);
   assert.ok(rows.length >= 2, 'a 120-column line must wrap on an 80-column terminal');
@@ -142,8 +143,8 @@ test('transcript viewport: strips mouse reports that leaked into a text field', 
 });
 
 test('wrapForTerminal / truncateToWidth: measure display columns', () => {
-  for (const row of wrapForTerminal('中文'.repeat(30), 21)) assert.ok(displayWidth(row) <= 21);
-  const cut = truncateToWidth('价格'.repeat(20), 11);
+  for (const row of wrapForTerminal('\u4e2d\u6587'.repeat(30), 21)) assert.ok(displayWidth(row) <= 21);
+  const cut = truncateToWidth('\u4ef7\u683c'.repeat(20), 11);
   assert.ok(displayWidth(cut) <= 11);
   assert.ok(cut.endsWith('…'));
   assert.equal(truncateToWidth('short', 10), 'short');
