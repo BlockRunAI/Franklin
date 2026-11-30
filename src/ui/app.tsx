@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { render, Box, Text, useApp, useInput, useStdout } from 'ink';
+import { render, Box, Text, useApp, useBoxMetrics, useInput, useStdout, type DOMElement } from 'ink';
 import Spinner from 'ink-spinner';
 import TextInput from 'ink-text-input';
 import VimInput, { type VimMode } from './vim-input.js';
@@ -28,7 +28,18 @@ import { formatTokens, shortModelName } from '../stats/format.js';
 import { mouse, forceDisableMouseTracking, type MouseEvent as TermMouseEvent } from './mouse.js';
 import { resolveAskUserAnswer } from './ask-user-answer.js';
 import { looksLikeImagePasteStub } from './paste-heuristics.js';
-import { buildTranscriptRows, getTranscriptWheelDelta, isSgrMouseInput, sliceTranscriptWindow } from './transcript-window.js';
+import {
+  buildTranscriptRows,
+  getTranscriptWheelDelta,
+  isSgrMouseInput,
+  sliceTranscriptWindow,
+  stripSgrMouse,
+  windowDialogBody,
+  wrapForTerminal,
+  TRANSCRIPT_ENTRY_CAP,
+  type TranscriptMessage,
+  type TranscriptRow,
+} from './transcript-window.js';
 import { getBannerLines } from '../banner.js';
 
 // ─── Full-width input box ──────────────────────────────────────────────────
@@ -605,6 +616,10 @@ function disableTerminalAutoWrap(): (() => void) | undefined {
 
 function enableTranscriptMouseScroll(): (() => void) | undefined {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return undefined;
+  // Mouse reporting makes the terminal hand wheel events to Franklin, but it
+  // also suspends plain click-drag selection (Shift/Option-drag still works).
+  // FRANKLIN_MOUSE=0 opts out entirely; PgUp/PgDn keep scrolling the chat.
+  if (process.env.FRANKLIN_MOUSE === '0') return undefined;
 
   forceDisableMouseTracking();
   const disable = '\x1b[?1006l\x1b[?1000l';
@@ -623,6 +638,58 @@ function enableTranscriptMouseScroll(): (() => void) | undefined {
     process.off('exit', restore);
     restore();
   };
+}
+
+/** /help text, committed to the transcript so it scrolls like chat. */
+function buildHelpNote(): string {
+  const cmd = (name: string, desc: string) => `  ${chalk.cyan(name)}${desc}`;
+  return [
+    chalk.bold('Commands'),
+    '',
+    cmd('/model', ' [name]  Switch model (picker if no name)'),
+    cmd('/wallet', '        Show wallet address & balance'),
+    cmd('/cost', '          Session cost & savings'),
+    cmd('/retry', '         Retry the last prompt'),
+    cmd('/compact', '       Compress conversation history'),
+    chalk.dim('  ── Coding ──'),
+    cmd('/test', '          Run tests'),
+    cmd('/fix', '           Fix last error'),
+    cmd('/review', '        Code review'),
+    cmd('/explain', ' file  Explain code'),
+    cmd('/search', ' query  Search codebase'),
+    cmd('/session-search', ' q  Search past sessions'),
+    cmd('/refactor', ' desc Refactor code'),
+    cmd('/scaffold', ' desc Generate boilerplate'),
+    chalk.dim('  ── Git ──'),
+    cmd('/commit', '        Commit changes'),
+    cmd('/push', '          Push to remote'),
+    cmd('/pr', '            Create pull request'),
+    cmd('/status', '        Git status'),
+    cmd('/diff', '          Git diff'),
+    cmd('/log', '           Git log'),
+    cmd('/branch', ' [name] Branches'),
+    cmd('/stash', '         Stash changes'),
+    cmd('/undo', '          Undo last commit'),
+    chalk.dim('  ── Analysis ──'),
+    cmd('/security', '      Security audit'),
+    cmd('/lint', '          Quality check'),
+    cmd('/optimize', '      Performance check'),
+    cmd('/todo', '          Find TODOs'),
+    cmd('/deps', '          Dependencies'),
+    cmd('/clean', '         Dead code removal'),
+    cmd('/context', '       Session info (model, tokens, mode)'),
+    cmd('/plan', '          Enter plan mode (read-only tools)'),
+    cmd('/execute', '       Exit plan mode (enable all tools)'),
+    cmd('/sessions', '      List saved sessions'),
+    cmd('/resume', ' id     Resume a saved session'),
+    cmd('/clear', '         Clear conversation history'),
+    cmd('/doctor', '        Diagnose setup issues'),
+    cmd('/vim', '           Toggle Vim input mode'),
+    cmd('/help', '          This help'),
+    cmd('/exit', '          Quit'),
+    '',
+    chalk.dim('  Shortcuts: sonnet, opus, gpt, gemini, deepseek, flash, free, r1, o4, nano, mini, haiku'),
+  ].join('\n');
 }
 
 function isSgrMouseEvent(input: string): boolean {
@@ -866,6 +933,8 @@ type StatusTone = 'success' | 'warning' | 'error';
 
 interface AppProps {
   version: string;
+  /** Startup notices (wallet, dashboard, update hint) shown under the banner. */
+  startupNotes?: string[];
   initialModel: string;
   workDir: string;
   walletAddress: string;
@@ -880,7 +949,7 @@ interface AppProps {
 }
 
 function RunCodeApp({
-  version, initialModel, workDir, walletAddress, walletBalance, chain,
+  version, startupNotes, initialModel, workDir, walletAddress, walletBalance, chain,
   initialTranscript, startWithPicker, onSubmit, onModelChange, onAbort, onExit,
 }: AppProps) {
   const { exit } = useApp();
@@ -892,7 +961,7 @@ function RunCodeApp({
   const bannerLines = useMemo(
     // Keep the established banner artwork, but treat it as the first lines
     // of chat history so it scrolls away naturally as the conversation grows.
-    () => getBannerLines(version, { columns: termCols, rows: termRows, isTTY: false }),
+    () => getBannerLines(version, { columns: termCols, rows: termRows, isTTY: true }),
     [version, termCols, termRows],
   );
   const [input, setInput] = useState('');
@@ -905,27 +974,35 @@ function RunCodeApp({
   // Last completed tool — shown in dynamic area so it can be expanded/collapsed with Tab
   const [expandableTool, setExpandableTool] = useState<(ToolStatus & { key: string }) | null>(null);
   // Full responses retained for Franklin's scrollable conversation viewport.
-  const [committedResponses, setCommittedResponses] = useState<Array<{ key: string; text: string; tokens: { input: number; output: number; calls: number }; cost: number; model?: string; tier?: string; savings?: number; thinkMs?: number; thinkChars?: number; ctxPct?: number }>>(() =>
-    (initialTranscript ?? []).map((entry, idx) => ({
+  // The UI lives in the alternate screen, so this list IS the visible history:
+  // entries past TRANSCRIPT_ENTRY_CAP drop out of the viewport (they remain in
+  // the session file and come back with --continue / --resume).
+  const [committedResponses, setCommittedResponses] = useState<TranscriptMessage[]>(() =>
+    (initialTranscript ?? []).slice(-TRANSCRIPT_ENTRY_CAP).map((entry, idx) => ({
       key: `${entry.role === 'user' ? 'user' : 'resume'}-${idx}`,
-      text: entry.role === 'user'
-        ? chalk.hex('#FFD700').bold('❯ ') + chalk.hex('#FFD700').bold(entry.text)
-        : entry.text,
+      text: entry.text,
       tokens: { input: 0, output: 0, calls: 0 },
       cost: 0,
     }))
   );
-  const transcriptRows = useMemo(
+  const appendTranscript = useCallback((entry: TranscriptMessage) => {
+    setCommittedResponses(rs => {
+      const next = [...rs, entry];
+      return next.length > TRANSCRIPT_ENTRY_CAP ? next.slice(-TRANSCRIPT_ENTRY_CAP) : next;
+    });
+  }, []);
+  const startupNoteRows = useMemo(
+    () => (startupNotes ?? []).flatMap(line => wrapForTerminal(line, Math.max(20, termCols - 2))),
+    [startupNotes, termCols],
+  );
+  const transcriptRows = useMemo<TranscriptRow[]>(
     () => [
-      ...bannerLines.map((text, index) => ({
-        key: `banner:${index}`,
-        role: 'assistant' as const,
-        text,
-        raw: true,
-      })),
-      ...buildTranscriptRows(committedResponses, termCols),
+      // Banner rows keep their art intact (truncated, never re-wrapped).
+      ...bannerLines.map((text, index) => ({ key: `banner:${index}`, text })),
+      ...startupNoteRows.map((text, index) => ({ key: `startup:${index}`, text })),
+      ...buildTranscriptRows(committedResponses, termCols, { userColor: USER_PROMPT_COLOR }),
     ],
-    [bannerLines, committedResponses, termCols],
+    [bannerLines, startupNoteRows, committedResponses, termCols],
   );
   // Short preview of latest response shown in dynamic area (last ~5 lines, cleared on next turn)
   const [responsePreview, setResponsePreview] = useState('');
@@ -949,7 +1026,6 @@ function RunCodeApp({
   const [turnTokens, setTurnTokens] = useState({ input: 0, output: 0, calls: 0 });
   const [contextPct, setContextPct] = useState(0);
   const [totalCost, setTotalCost] = useState(0);
-  const [showHelp, setShowHelp] = useState(false);
   const [showWallet, setShowWallet] = useState(false);
   const [vimEnabled, setVimEnabled] = useState(false);
   const [currentVimMode, setCurrentVimMode] = useState<VimMode>('insert');
@@ -969,8 +1045,31 @@ function RunCodeApp({
   const [inputHistory, setInputHistory] = useState<string[]>([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
   const [transcriptScrollFromBottom, setTranscriptScrollFromBottom] = useState(0);
+  // Measured height of the transcript viewport. It shrinks while dialogs or
+  // streaming text take room, so scroll limits and page size follow it.
+  const transcriptBoxRef = useRef<DOMElement>(null);
+  const transcriptMetrics = useBoxMetrics(transcriptBoxRef);
+  const transcriptVisibleRows = transcriptMetrics.hasMeasured && transcriptMetrics.height > 0
+    ? transcriptMetrics.height
+    : Math.max(1, termRows - 5);
+  // Top offset into the open permission / ask-user dialog body.
+  const [dialogScroll, setDialogScroll] = useState(0);
+  const dialogMaxOffsetRef = useRef(0);
+  const dialogPageRowsRef = useRef(1);
   const [permissionRequest, setPermissionRequest] = useState<PermissionRequest | null>(null);
   const [askUserRequest, setAskUserRequest] = useState<AskUserRequest | null>(null);
+  // Every new dialog opens scrolled to its first line.
+  useEffect(() => { setDialogScroll(0); }, [permissionRequest, askUserRequest]);
+  // Scroll position is counted from the bottom. When rows are appended while
+  // the user is reading back (tool results mid-turn), grow the offset by the
+  // same amount so the text under their eyes stays put. Committing a reply or
+  // submitting a prompt resets it to 0 first, which still snaps to the end.
+  const prevTranscriptRowCountRef = useRef(transcriptRows.length);
+  useEffect(() => {
+    const grew = transcriptRows.length - prevTranscriptRowCountRef.current;
+    prevTranscriptRowCountRef.current = transcriptRows.length;
+    if (grew > 0) setTranscriptScrollFromBottom(offset => (offset > 0 ? offset + grew : 0));
+  }, [transcriptRows.length]);
   const [askUserInput, setAskUserInput] = useState('');
 
   // Ring the terminal bell exactly once when a permission/askUser dialog
@@ -1136,44 +1235,39 @@ function RunCodeApp({
       : undefined);
     const thinkChars = thinkCharsRef.current || undefined;
 
-    setCommittedResponses((rs) => {
-      const next = [...rs, {
-        key: String(Date.now() + Math.random()),
-        text,
-        tokens,
-        cost,
-        model: turnModelRef.current,
-        tier: turnTierRef.current,
-        savings: turnSavingsRef.current,
-        ctxPct: turnCtxPctRef.current,
-        thinkMs,
-        thinkChars,
-      }];
-      // Cap at 300 items — older items are already in terminal scrollback
-      return next.length > 300 ? next.slice(-300) : next;
+    appendTranscript({
+      key: String(Date.now() + Math.random()),
+      text,
+      tokens,
+      cost,
+      model: turnModelRef.current,
+      tier: turnTierRef.current,
+      savings: turnSavingsRef.current,
+      ctxPct: turnCtxPctRef.current,
+      thinkMs,
+      thinkChars,
     });
     setTranscriptScrollFromBottom(0);
 
     setResponsePreview('');
-  }, []);
+  }, [appendTranscript]);
 
   const commitToolResult = useCallback((tool: ToolStatus & { key: string }) => {
-    const lines = [
-      `${tool.error ? '✗' : '✓'} ${tool.name}${tool.preview ? ` (${tool.preview})` : ''}`,
-    ];
-    if (tool.diff) {
-      lines.push(...tool.diff.oldLines.map(line => `- ${line}`));
-      lines.push(...tool.diff.newLines.map(line => `+ ${line}`));
-    } else if (tool.error && tool.fullOutput) {
-      lines.push(...tool.fullOutput.split('\n').filter(Boolean).slice(0, 3));
-    }
-    setCommittedResponses(rows => [...rows, {
+    appendTranscript({
       key: `tool-${tool.key}`,
-      text: lines.join('\n'),
-      tokens: { input: 0, output: 0, calls: 0 },
-      cost: 0,
-    }]);
-  }, []);
+      text: '',
+      tool: {
+        name: tool.name,
+        preview: tool.preview,
+        error: tool.error,
+        elapsed: tool.elapsed,
+        diff: tool.diff ? { oldLines: tool.diff.oldLines, newLines: tool.diff.newLines } : undefined,
+        errorLines: tool.error && tool.fullOutput
+          ? tool.fullOutput.split('\n').filter(Boolean).slice(0, 3)
+          : undefined,
+      },
+    });
+  }, [appendTranscript]);
 
   // Permission dialog key handler — captures y/n/a when dialog is visible.
   // ink 6.x: useInput handlers all fire regardless of TextInput focus prop,
@@ -1257,19 +1351,30 @@ function RunCodeApp({
     }
   }, { isActive: mode === 'input' && !permissionRequest && !askUserRequest });
 
-  // Input history: Up/Down arrow when in ready input mode
+  // Mouse wheel + PgUp/PgDn. Active whenever the transcript is on screen —
+  // including mid-turn — so the user can read back while the agent works.
+  // While a dialog's body is taller than its window, scrolling moves the
+  // dialog instead, so a long trade plan can be read in full before deciding.
   useInput((ch, key) => {
     const wheelDelta = getTranscriptWheelDelta(ch);
-    if (wheelDelta !== null) {
-      setTranscriptScrollFromBottom(offset => Math.min(
-        Math.max(0, transcriptRows.length - transcriptWindowHeight),
-        Math.max(0, offset + wheelDelta),
-      ));
+    const dialogScrolls = dialogMaxOffsetRef.current > 0;
+    const pageRows = Math.max(1, (dialogScrolls ? dialogPageRowsRef.current : transcriptVisibleRows) - 2);
+    const delta = wheelDelta ?? (key.pageUp ? pageRows : key.pageDown ? -pageRows : null);
+    if (delta === null || delta === 0) return;
+    if (dialogScrolls) {
+      // Wheel up / PgUp reveals earlier lines of the dialog body.
+      setDialogScroll(offset => Math.min(dialogMaxOffsetRef.current, Math.max(0, offset - delta)));
       return;
     }
-    if (isSgrMouseEvent(ch)) {
-      return;
-    }
+    setTranscriptScrollFromBottom(offset => Math.min(
+      Math.max(0, transcriptRows.length - transcriptVisibleRows),
+      Math.max(0, offset + delta),
+    ));
+  }, { isActive: mode !== 'model-picker' });
+
+  // Input history: Up/Down arrow when in ready input mode
+  useInput((ch, key) => {
+    if (isSgrMouseEvent(ch)) return;
     if (key.upArrow && inputHistory.length > 0) {
       const newIdx = historyIdx < 0 ? inputHistory.length - 1 : Math.max(0, historyIdx - 1);
       setHistoryIdx(newIdx);
@@ -1313,7 +1418,6 @@ function RunCodeApp({
     // ── Slash commands ──
     if (trimmed.startsWith('/')) {
       setInput('');
-      setShowHelp(false);
       setShowWallet(false);
       const parts = trimmed.split(/\s+/);
       const cmd = parts[0].toLowerCase();
@@ -1348,7 +1452,6 @@ function RunCodeApp({
         case '/wallet':
         case '/balance':
           setShowWallet(true);
-          setShowHelp(false);
           return;
 
         case '/cost':
@@ -1357,8 +1460,9 @@ function RunCodeApp({
           return;
 
         case '/help':
-          setShowHelp(true);
           setShowWallet(false);
+          appendTranscript({ key: `help-${Date.now()}`, text: buildHelpNote(), note: true });
+          setTranscriptScrollFromBottom(0);
           return;
 
         case '/vim':
@@ -1447,7 +1551,6 @@ function RunCodeApp({
     setReady(false);
     setWaiting(true);
     setStatusMsg('');
-    setShowHelp(false);
     setShowWallet(false);
     setTurnTokens({ input: 0, output: 0, calls: 0 });
     turnCostRef.current = 0;
@@ -1709,73 +1812,79 @@ function RunCodeApp({
   // the composer remains a fixed footer, instead of handing scroll position
   // to the terminal's primary scrollback buffer.
   const inPicker = mode === 'model-picker';
-  const transcriptWindowHeight = Math.max(1, termRows - 7);
+  const inputBoxVisible = !permissionRequest && !askUserRequest;
+  // Rows the composer occupies (margin + bordered input + footer). Used to
+  // budget dialogs and to clamp scrolling; the flex layout below does the
+  // real sizing, so an off-by-one here can't push anything off screen.
+  const inputBoxRows = 5;
+  const dynamicMaxRows = Math.max(3, termRows - (inputBoxVisible ? inputBoxRows : 0));
+
+  // Dialog bodies are wrapped to the dialog width and windowed so the header
+  // and the decision row always fit; the rest scrolls (wheel / PgUp / PgDn).
+  const dialogWidth = Math.max(20, termCols - 8);
+  const permissionBody = permissionRequest
+    ? wrapForTerminal(permissionRequest.description, dialogWidth)
+    : [];
+  const askUserBody = askUserRequest ? wrapForTerminal(askUserRequest.question, dialogWidth) : [];
+  const askUserOptionRows = askUserRequest?.options?.length ?? 0;
+  // Chrome: margin, header, box top, (tool name), box bottom, decision row,
+  // plus two rows reserved for the "more above / below" markers.
+  const dialogBodyRows = permissionRequest
+    ? Math.max(3, termRows - 8 - 2)
+    : Math.max(3, termRows - 7 - askUserOptionRows - 2);
+  const dialogWindow = windowDialogBody(
+    permissionRequest ? permissionBody : askUserBody,
+    dialogBodyRows,
+    dialogScroll,
+  );
+  dialogMaxOffsetRef.current = permissionRequest || askUserRequest ? dialogWindow.maxOffset : 0;
+  dialogPageRowsRef.current = dialogBodyRows;
+  const dialogScrollHint = '(wheel or PgUp/PgDn)';
+
+  // The slice is as tall as the terminal; the flex box clips it from the top,
+  // so the newest row always sits right above the live area / composer.
   const transcriptWindow = sliceTranscriptWindow(
     transcriptRows,
-    transcriptWindowHeight,
+    termRows,
     transcriptScrollFromBottom,
   );
 
   return (
     <Box flexDirection="column" height={termRows} overflow="hidden">
-      <Box flexDirection="column" flexGrow={1} overflow="hidden">
+      {/* Bounded transcript viewport. The banner and chat share one flow; the
+          wheel / PgUp / PgDn browse retained history while the composer stays
+          fixed. The outer box shrinks to whatever the live area below leaves
+          free and clips from the top; the inner box must not shrink, or Yoga
+          squeezes individual rows to zero height and drops lines mid-screen. */}
+      {!inPicker && (
+        <Box ref={transcriptBoxRef} flexDirection="column" flexGrow={1} flexShrink={1} minHeight={0} overflow="hidden" justifyContent="flex-end">
+          <Box flexDirection="column" flexShrink={0}>
+            {transcriptWindow.rows.map(row => (
+              // Ink gives an empty <Text> zero height; keep spacer rows.
+              <Text key={row.key} wrap="truncate-end">{row.text || ' '}</Text>
+            ))}
+            {committedResponses.length === 0 && !streamText && (
+              <Text dimColor>  Start a conversation — type a message below.</Text>
+            )}
+          </Box>
+        </Box>
+      )}
+
+      {/* With the transcript hidden (picker open), keep the composer anchored
+          to the bottom of the screen instead of floating up under the list. */}
+      {inPicker && <Box flexGrow={1} />}
+
+      {/* Live area: status, dialogs, running tools, streaming text, picker.
+          Never shrinks (same row-dropping reason as above); capped so the
+          composer below always stays on screen, clipping from the top. */}
+      <Box flexDirection="column" flexShrink={0} maxHeight={dynamicMaxRows} overflow="hidden" justifyContent="flex-end">
+      <Box flexDirection="column" flexShrink={0}>
       {/* Status message */}
       {statusMsg && (
         <Box marginLeft={2}>
           <Text color={statusTone === 'error' ? 'red' : statusTone === 'warning' ? 'yellow' : 'green'}>
             {statusMsg}
           </Text>
-        </Box>
-      )}
-
-      {/* Help panel */}
-      {showHelp && (
-        <Box flexDirection="column" marginLeft={2} marginTop={1} marginBottom={1}>
-          <Text bold>Commands</Text>
-          <Text> </Text>
-          <Text>  <Text color="cyan">/model</Text> [name]  Switch model (picker if no name)</Text>
-          <Text>  <Text color="cyan">/wallet</Text>        Show wallet address & balance</Text>
-          <Text>  <Text color="cyan">/cost</Text>          Session cost & savings</Text>
-          <Text>  <Text color="cyan">/retry</Text>         Retry the last prompt</Text>
-          <Text>  <Text color="cyan">/compact</Text>       Compress conversation history</Text>
-          <Text dimColor>  ── Coding ──</Text>
-          <Text>  <Text color="cyan">/test</Text>          Run tests</Text>
-          <Text>  <Text color="cyan">/fix</Text>           Fix last error</Text>
-          <Text>  <Text color="cyan">/review</Text>        Code review</Text>
-          <Text>  <Text color="cyan">/explain</Text> file  Explain code</Text>
-          <Text>  <Text color="cyan">/search</Text> query  Search codebase</Text>
-          <Text>  <Text color="cyan">/session-search</Text> q  Search past sessions</Text>
-          <Text>  <Text color="cyan">/refactor</Text> desc Refactor code</Text>
-          <Text>  <Text color="cyan">/scaffold</Text> desc Generate boilerplate</Text>
-          <Text dimColor>  ── Git ──</Text>
-          <Text>  <Text color="cyan">/commit</Text>        Commit changes</Text>
-          <Text>  <Text color="cyan">/push</Text>          Push to remote</Text>
-          <Text>  <Text color="cyan">/pr</Text>            Create pull request</Text>
-          <Text>  <Text color="cyan">/status</Text>        Git status</Text>
-          <Text>  <Text color="cyan">/diff</Text>          Git diff</Text>
-          <Text>  <Text color="cyan">/log</Text>           Git log</Text>
-          <Text>  <Text color="cyan">/branch</Text> [name] Branches</Text>
-          <Text>  <Text color="cyan">/stash</Text>         Stash changes</Text>
-          <Text>  <Text color="cyan">/undo</Text>          Undo last commit</Text>
-          <Text dimColor>  ── Analysis ──</Text>
-          <Text>  <Text color="cyan">/security</Text>      Security audit</Text>
-          <Text>  <Text color="cyan">/lint</Text>          Quality check</Text>
-          <Text>  <Text color="cyan">/optimize</Text>      Performance check</Text>
-          <Text>  <Text color="cyan">/todo</Text>          Find TODOs</Text>
-          <Text>  <Text color="cyan">/deps</Text>          Dependencies</Text>
-          <Text>  <Text color="cyan">/clean</Text>         Dead code removal</Text>
-          <Text>  <Text color="cyan">/context</Text>       Session info (model, tokens, mode)</Text>
-          <Text>  <Text color="cyan">/plan</Text>          Enter plan mode (read-only tools)</Text>
-          <Text>  <Text color="cyan">/execute</Text>       Exit plan mode (enable all tools)</Text>
-          <Text>  <Text color="cyan">/sessions</Text>      List saved sessions</Text>
-          <Text>  <Text color="cyan">/resume</Text> id     Resume a saved session</Text>
-          <Text>  <Text color="cyan">/clear</Text>         Clear conversation history</Text>
-          <Text>  <Text color="cyan">/doctor</Text>        Diagnose setup issues</Text>
-          <Text>  <Text color="cyan">/vim</Text>           Toggle Vim input mode</Text>
-          <Text>  <Text color="cyan">/help</Text>          This help</Text>
-          <Text>  <Text color="cyan">/exit</Text>          Quit</Text>
-          <Text> </Text>
-          <Text dimColor>  Shortcuts: sonnet, opus, gpt, gemini, deepseek, flash, free, r1, o4, nano, mini, haiku</Text>
         </Box>
       )}
 
@@ -1787,33 +1896,6 @@ function RunCodeApp({
           <Text>  Chain:   <Text color="magenta">{chain}</Text></Text>
           <Text>  Address: <Text color="cyan">{walletAddress}</Text></Text>
           <Text>  Balance: <Text color="green">{balance}</Text></Text>
-        </Box>
-      )}
-
-      {/* Bounded transcript viewport. The banner and chat share one flow; the
-          mouse wheel browses retained history while the composer stays fixed. */}
-      {!inPicker && (
-        <Box
-          flexDirection="column"
-          justifyContent="flex-end"
-          flexGrow={1}
-          overflow="hidden"
-          height={transcriptWindowHeight}
-        >
-          {transcriptWindow.rows.map(row => (
-            <Text
-              key={row.key}
-              wrap="truncate-end"
-              color={row.code ? 'cyan' : row.role === 'user' ? USER_PROMPT_COLOR : undefined}
-              bold={row.role === 'user'}
-              dimColor={row.role === 'meta' && !row.raw}
-            >
-              {row.raw ? row.text : row.role === 'assistant' && !row.code ? renderMarkdown(row.text) : row.text}
-            </Text>
-          ))}
-          {committedResponses.length === 0 && !streamText && (
-            <Text dimColor>Start a conversation — type a message below.</Text>
-          )}
         </Box>
       )}
 
@@ -1830,9 +1912,15 @@ function RunCodeApp({
           <Text color="red" bold>━━━━━━━━━━ ⚠  ACTION REQUIRED  ⚠ ━━━━━━━━━━</Text>
           <Text color="yellow">╭─ Permission required ─────────────────</Text>
           <Text color="yellow">│ <Text bold>{permissionRequest.toolName}</Text></Text>
-          {permissionRequest.description.split('\n').map((line, i) => (
-            <Text key={i} dimColor>│ {line}</Text>
+          {dialogWindow.hiddenAbove > 0 && (
+            <Text color="yellow" wrap="truncate-end">│ <Text dimColor>↑ {dialogWindow.hiddenAbove} more above {dialogScrollHint}</Text></Text>
+          )}
+          {dialogWindow.visible.map((line, i) => (
+            <Text key={i} wrap="truncate-end" dimColor>│ {line}</Text>
           ))}
+          {dialogWindow.hiddenBelow > 0 && (
+            <Text color="yellow" wrap="truncate-end">│ <Text bold>↓ {dialogWindow.hiddenBelow} more line{dialogWindow.hiddenBelow === 1 ? '' : 's'} below</Text><Text dimColor> {dialogScrollHint}</Text></Text>
+          )}
           <Text color="yellow">╰─────────────────────────────────────</Text>
           <Box marginLeft={2}>
             <Text>
@@ -1855,7 +1943,15 @@ function RunCodeApp({
         <Box flexDirection="column" marginTop={1} marginLeft={2}>
           <Text color="magenta" bold>━━━━━━━━━━ ⚠  ANSWER REQUIRED  ⚠ ━━━━━━━━━━</Text>
           <Text color="cyan">╭─ Question ─────────────────────────────</Text>
-          <Text color="cyan">│ <Text bold>{askUserRequest.question}</Text></Text>
+          {dialogWindow.hiddenAbove > 0 && (
+            <Text color="cyan" wrap="truncate-end">│ <Text dimColor>↑ {dialogWindow.hiddenAbove} more above {dialogScrollHint}</Text></Text>
+          )}
+          {dialogWindow.visible.map((line, i) => (
+            <Text key={i} wrap="truncate-end" color="cyan">│ <Text bold>{line}</Text></Text>
+          ))}
+          {dialogWindow.hiddenBelow > 0 && (
+            <Text color="cyan" wrap="truncate-end">│ <Text bold color="yellow">↓ {dialogWindow.hiddenBelow} more below — read before answering</Text><Text dimColor> {dialogScrollHint}</Text></Text>
+          )}
           {askUserRequest.options && askUserRequest.options.length > 0 && (
             askUserRequest.options.map((opt, i) => (
               <Text key={i} dimColor>│ {i + 1}. {opt}</Text>
@@ -1866,7 +1962,9 @@ function RunCodeApp({
             <Text bold>answer&gt; </Text>
             <TextInput
               value={askUserInput}
-              onChange={setAskUserInput}
+              // ink-text-input inserts any unhandled input as text; drop the
+              // mouse reports that wheel scrolling sends while it has focus.
+              onChange={(value) => setAskUserInput(stripSgrMouse(value))}
               onSubmit={(val) => {
                 // resolveAskUserAnswer translates "1" / "2" / ... into the
                 // matching label string when the dialog showed a numbered
@@ -2004,10 +2102,9 @@ function RunCodeApp({
           Ink's wrap would then mangle.
 
           Capped to the last ~(rows - 12) lines: the full text is committed to
-          Static at turn end (committedResponses), so scrollback retains every
-          word. Capping here is purely to keep Ink's dynamic region under the
-          terminal height — when it exceeds rows, Ink fires clearTerminal
-          which wipes the user's entire scrollback buffer. */}
+          the transcript at turn end (committedResponses), so every word stays
+          readable by scrolling. The cap keeps the live area plus the composer
+          inside the screen; the transcript above shrinks to make room. */}
       {streamText && !permissionRequest && !askUserRequest && (() => {
         const maxLines = Math.max(8, termRows - 12);
         const lines = streamText.split('\n');
@@ -2017,7 +2114,7 @@ function RunCodeApp({
         return (
           <Box flexDirection="column" marginTop={0} marginBottom={0} marginLeft={2}>
             {truncated && (
-              <Text dimColor>↑ {lines.length - maxLines} earlier line{lines.length - maxLines === 1 ? '' : 's'} — full response will appear in scrollback when this turn finishes</Text>
+              <Text dimColor>↑ {lines.length - maxLines} earlier line{lines.length - maxLines === 1 ? '' : 's'} — the full response lands in the chat when this turn finishes</Text>
             )}
             <Text wrap="wrap">
               {rendered}
@@ -2037,22 +2134,20 @@ function RunCodeApp({
         </Box>
       )}
 
-      {/* Model picker — rendered inline below scrollback. Categories shown as
-          dim headers, flat cursor (pickerIdx) navigates all non-header rows.
-          Hides the InputBox while active but leaves all Static scrollback
-          above it mounted, so conversation history visually survives a switch.
+      {/* Model picker — takes the transcript's place while open (history is
+          kept in state and returns on close). Categories shown as dim headers,
+          flat cursor (pickerIdx) navigates all non-header rows.
 
-          Viewport: at most ~(rows - 12) model rows are shown at once, windowed
-          around pickerIdx. Beyond that we render "↑ N more" / "↓ N more"
-          markers. Same reason as streamText — Ink wipes scrollback the moment
-          dynamic output exceeds the terminal height. */}
+          Viewport: only a window of model rows around pickerIdx is shown, with
+          "↑ N more" / "↓ N more" markers, so the picker plus the composer fit
+          on one screen. */}
       {inPicker && (() => {
         const totalModels = pickerFlat.length;
-        // Reserve room for category headers, picker chrome, and the startup
-        // banner in Ink's static scrollback. A taller picker makes Ink clear
-        // and replay the whole terminal when it closes, which loses the banner
-        // and moves the composer. The list remains fully navigable by arrows.
-        const maxModels = Math.max(2, Math.min(10, Math.floor((termRows - bannerLines.length - 10) / 2)));
+        // The picker replaces the transcript while open. Budget: title, the
+        // above/below/more markers and footer (~10 rows) plus the composer;
+        // category headers cost ~1 row per model on average, hence the /2.
+        // The list stays fully navigable by arrows past the window.
+        const maxModels = Math.max(2, Math.min(12, Math.floor((termRows - 10 - inputBoxRows) / 2)));
         let start = Math.max(0, pickerIdx - Math.floor(maxModels / 2));
         let end = Math.min(totalModels, start + maxModels);
         // Expand window backward if we hit the bottom of the list, so we
@@ -2130,18 +2225,20 @@ function RunCodeApp({
               </Box>
             )}
             <Box marginTop={1} marginLeft={2}>
-              <Text dimColor>Your conversation stays above — picking a model keeps all history intact.</Text>
+              <Text dimColor>Your conversation is kept — Esc returns to it with all history intact.</Text>
             </Box>
           </Box>
         );
       })()}
       </Box>
+      </Box>
 
       {/* Full-width input box — hidden while a dialog is active (dialog has its own
-          input row) or while the model picker is open. Hiding it when the dialog
-          shows lets the dialog sit at the visual bottom instead of stranding an
-          empty input below it. */}
-      {!permissionRequest && !askUserRequest && (
+          input row) so the dialog sits at the visual bottom instead of stranding
+          an empty input below it. During the model picker it stays visible but
+          unfocused, with picker hints as its placeholder. */}
+      {inputBoxVisible && (
+        <Box flexDirection="column" flexShrink={0}>
         <InputBox
           input={input}
           setInput={setInput}
@@ -2153,7 +2250,7 @@ function RunCodeApp({
           sessionCost={totalCost}
           queued={queuedInputs[0] || undefined}
           queuedCount={queuedInputs.length}
-          focused={!inPicker && ready && !permissionRequest && !askUserRequest}
+          focused={!inPicker && !permissionRequest && !askUserRequest}
           busy={!inPicker && !askUserRequest && (waiting || thinking || tools.size > 0)}
           awaitingApproval={!!permissionRequest}
           awaitingAnswer={!!askUserRequest}
@@ -2162,6 +2259,7 @@ function RunCodeApp({
           onVimModeChange={setCurrentVimMode}
           placeholderOverride={inPicker ? 'Select a model above · ↑↓ choose · Enter select · Esc cancel' : undefined}
         />
+        </Box>
       )}
     </Box>
   );
@@ -2185,6 +2283,7 @@ export function launchInkUI(opts: {
   model: string;
   workDir: string;
   version: string;
+  startupNotes?: string[];
   walletAddress?: string;
   walletBalance?: string;
   initialTranscript?: Array<{ role: 'user' | 'assistant'; text: string }>;
@@ -2215,6 +2314,7 @@ export function launchInkUI(opts: {
   instance = render(
     <RunCodeApp
       version={opts.version}
+      startupNotes={opts.startupNotes}
       initialModel={opts.model}
       workDir={opts.workDir}
       walletAddress={opts.walletAddress || 'not set — run: franklin setup'}
