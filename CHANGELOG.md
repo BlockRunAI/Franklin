@@ -1,5 +1,32 @@
 # Changelog
 
+## Franklin Agent 3.49.34 — the chat scrolls, and dialogs stay readable
+
+Interactive mode now runs in the terminal's alternate screen with its own
+scrollable chat, from an outside contribution by 0xCheetah1 (#264), finished
+and hardened in #265.
+
+- **Scroll the chat.** Mouse wheel, PgUp and PgDn page back through the whole
+  conversation, mid-turn included, and the composer stays pinned at the bottom.
+  `FRANKLIN_MOUSE=0` turns mouse reporting off if you prefer plain
+  click-drag selection (Shift/Option-drag works either way); PgUp/PgDn keep
+  working.
+- **Approvals you can read before answering.** A long permission request or
+  trade plan scrolls inside its dialog with "more above / more below"
+  markers, and its options wrap in full instead of being cut off, so a trade
+  cap is never hidden behind a truncated label.
+- **Chinese, Japanese, Korean and emoji wrap by display width**, so long
+  replies no longer lose or overwrite characters.
+- **Mouse events never leak into what you type**, in the composer, vim mode
+  or an ask-user answer.
+- **Startup notices (wallet, MCP, resume, update hint) appear in the chat**
+  instead of being hidden behind the alternate screen.
+- **`--continue` shows the full earlier conversation**, every message at full
+  length, not a 10-line summary.
+- **Kimi K3.1 Pro gets its real 1M context window and 64K output cap** even
+  with a cold catalog cache (it was compacting ~8x early at a blind 128K), and
+  the retired K2.x shortcuts follow K3.1 Pro like `kimi` does (#263).
+
 ## Franklin Agent 3.49.33 — router-core 92f77ec (funded re-probe), model catalog 2026.11.27.1
 
 Bump @blockrun/router-core to 92f77ec and @blockrun/model-catalog to 3d1ed5f
