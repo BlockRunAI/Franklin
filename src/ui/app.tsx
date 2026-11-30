@@ -36,6 +36,7 @@ import {
   stripSgrMouse,
   windowDialogBody,
   wrapForTerminal,
+  displayWidth,
   TRANSCRIPT_ENTRY_CAP,
   type TranscriptMessage,
   type TranscriptRow,
@@ -987,6 +988,9 @@ function RunCodeApp({
   );
   const appendTranscript = useCallback((entry: TranscriptMessage) => {
     setCommittedResponses(rs => {
+      // Idempotent by key: commitToolResult runs inside setExpandableTool's
+      // updater, which React may invoke more than once for one update.
+      if (rs.some(r => r.key === entry.key)) return rs;
       const next = [...rs, entry];
       return next.length > TRANSCRIPT_ENTRY_CAP ? next.slice(-TRANSCRIPT_ENTRY_CAP) : next;
     });
@@ -1049,6 +1053,9 @@ function RunCodeApp({
   // streaming text take room, so scroll limits and page size follow it.
   const transcriptBoxRef = useRef<DOMElement>(null);
   const transcriptMetrics = useBoxMetrics(transcriptBoxRef);
+  // The composer grows with a long, wrapped draft; budget its real height.
+  const composerBoxRef = useRef<DOMElement>(null);
+  const composerMetrics = useBoxMetrics(composerBoxRef);
   const transcriptVisibleRows = transcriptMetrics.hasMeasured && transcriptMetrics.height > 0
     ? transcriptMetrics.height
     : Math.max(1, termRows - 5);
@@ -1068,8 +1075,13 @@ function RunCodeApp({
   useEffect(() => {
     const grew = transcriptRows.length - prevTranscriptRowCountRef.current;
     prevTranscriptRowCountRef.current = transcriptRows.length;
-    if (grew > 0) setTranscriptScrollFromBottom(offset => (offset > 0 ? offset + grew : 0));
-  }, [transcriptRows.length]);
+    if (grew === 0) return;
+    // Rows can also shrink (wider terminal re-wraps, the entry cap trims old
+    // entries): pull the offset back with them and keep it in range, or a
+    // stale offset would jump the view to the very first row.
+    const maxOffset = Math.max(0, transcriptRows.length - transcriptVisibleRows);
+    setTranscriptScrollFromBottom(offset => (offset > 0 ? Math.min(maxOffset, Math.max(0, offset + grew)) : 0));
+  }, [transcriptRows.length, transcriptVisibleRows]);
   const [askUserInput, setAskUserInput] = useState('');
 
   // Ring the terminal bell exactly once when a permission/askUser dialog
@@ -1524,12 +1536,12 @@ function RunCodeApp({
     // ── Normal prompt ──
     // Show user message in scrollback so the conversation is readable
     setTranscriptScrollFromBottom(0);
-    setCommittedResponses(rs => [...rs, {
+    appendTranscript({
       key: `user-${Date.now()}`,
       text: formatUserPromptForDisplay(trimmed),
       tokens: { input: 0, output: 0, calls: 0 },
       cost: 0,
-    }]);
+    });
     setResponsePreview('');
     setLastPrompt(trimmed);
     setInputHistory(prev => [...prev.slice(-49), trimmed]); // Keep last 50
@@ -1813,10 +1825,9 @@ function RunCodeApp({
   // to the terminal's primary scrollback buffer.
   const inPicker = mode === 'model-picker';
   const inputBoxVisible = !permissionRequest && !askUserRequest;
-  // Rows the composer occupies (margin + bordered input + footer). Used to
-  // budget dialogs and to clamp scrolling; the flex layout below does the
-  // real sizing, so an off-by-one here can't push anything off screen.
-  const inputBoxRows = 5;
+  // Rows the composer occupies (margin + bordered input + footer), measured
+  // once laid out — a long draft wraps and makes it taller than the default.
+  const inputBoxRows = composerMetrics.hasMeasured && composerMetrics.height > 0 ? composerMetrics.height : 5;
   const dynamicMaxRows = Math.max(3, termRows - (inputBoxVisible ? inputBoxRows : 0));
 
   // Dialog bodies are wrapped to the dialog width and windowed so the header
@@ -1826,19 +1837,36 @@ function RunCodeApp({
     ? wrapForTerminal(permissionRequest.description, dialogWidth)
     : [];
   const askUserBody = askUserRequest ? wrapForTerminal(askUserRequest.question, dialogWidth) : [];
-  const askUserOptionRows = askUserRequest?.options?.length ?? 0;
+  // Options are part of what the user decides on (a trade's cap can sit in
+  // the label), so they wrap in full — never truncate — and every row counts.
+  const askUserOptionLines = (askUserRequest?.options ?? []).flatMap((opt, i) =>
+    wrapForTerminal(`${i + 1}. ${opt}`, dialogWidth - 3).map((line, j) => (j === 0 ? line : `   ${line}`)),
+  );
+  const askUserOptionRows = askUserOptionLines.length;
+  // Other live-area content that stays up while a dialog is open (running
+  // tools, thinking and streaming are hidden then): the status line, the
+  // /wallet panel, and the typed answer once it wraps past one row.
+  const answerRows = askUserRequest
+    ? Math.max(1, Math.ceil(displayWidth(`answer> ${askUserInput}`) / Math.max(1, termCols - 5)))
+    : 0;
+  const dialogSharedRows = (statusMsg ? 1 : 0) + (showWallet ? 7 : 0) + Math.max(0, answerRows - 1);
   // Chrome: margin, header, box top, (tool name), box bottom, decision row,
   // plus two rows reserved for the "more above / below" markers.
   const dialogBodyRows = permissionRequest
-    ? Math.max(3, termRows - 8 - 2)
-    : Math.max(3, termRows - 7 - askUserOptionRows - 2);
+    ? Math.max(3, termRows - 8 - 2 - dialogSharedRows)
+    : Math.max(3, termRows - 7 - askUserOptionRows - 2 - dialogSharedRows);
   const dialogWindow = windowDialogBody(
     permissionRequest ? permissionBody : askUserBody,
     dialogBodyRows,
     dialogScroll,
   );
-  dialogMaxOffsetRef.current = permissionRequest || askUserRequest ? dialogWindow.maxOffset : 0;
-  dialogPageRowsRef.current = dialogBodyRows;
+  const dialogMaxOffset = permissionRequest || askUserRequest ? dialogWindow.maxOffset : 0;
+  // The scroll handler reads these; write them after commit so a render React
+  // discards can't leave values from a tree that never reached the screen.
+  useEffect(() => {
+    dialogMaxOffsetRef.current = dialogMaxOffset;
+    dialogPageRowsRef.current = dialogBodyRows;
+  }, [dialogMaxOffset, dialogBodyRows]);
   const dialogScrollHint = '(wheel or PgUp/PgDn)';
 
   // The slice is as tall as the terminal; the flex box clips it from the top,
@@ -1952,11 +1980,9 @@ function RunCodeApp({
           {dialogWindow.hiddenBelow > 0 && (
             <Text color="cyan" wrap="truncate-end">│ <Text bold color="yellow">↓ {dialogWindow.hiddenBelow} more below — read before answering</Text><Text dimColor> {dialogScrollHint}</Text></Text>
           )}
-          {askUserRequest.options && askUserRequest.options.length > 0 && (
-            askUserRequest.options.map((opt, i) => (
-              <Text key={i} dimColor>│ {i + 1}. {opt}</Text>
-            ))
-          )}
+          {askUserOptionLines.map((line, i) => (
+            <Text key={i} dimColor wrap="truncate-end">│ {line}</Text>
+          ))}
           <Text color="cyan">╰─────────────────────────────────────</Text>
           <Box marginLeft={2}>
             <Text bold>answer&gt; </Text>
@@ -2238,7 +2264,7 @@ function RunCodeApp({
           an empty input below it. During the model picker it stays visible but
           unfocused, with picker hints as its placeholder. */}
       {inputBoxVisible && (
-        <Box flexDirection="column" flexShrink={0}>
+        <Box ref={composerBoxRef} flexDirection="column" flexShrink={0}>
         <InputBox
           input={input}
           setInput={setInput}
