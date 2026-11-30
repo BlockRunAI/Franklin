@@ -8,6 +8,7 @@
 
 import React, { useState, useCallback, useRef } from 'react';
 import { Box, Text, useInput } from 'ink';
+import { isSgrMouseInput } from './transcript-window.js';
 import chalk from 'chalk';
 
 export type VimMode = 'insert' | 'normal';
@@ -112,7 +113,9 @@ export default function VimInput({
   }, [onChange, mode]);
 
   useInput((input, key) => {
-    if (!focus) return;
+    // Wheel scrolling arrives as SGR mouse reports; never treat those as
+    // typed text (insert mode) or as commands (normal mode).
+    if (!focus || isSgrMouseInput(input)) return;
 
     // Submit on Enter in any mode
     if (key.return) {

@@ -96,55 +96,66 @@ function padVisible(s: string, targetWidth: number): string {
 }
 
 export function printBanner(version: string): void {
-  // Full portrait banner (Ben Franklin + FRANKLIN block art) is the default
-  // since v3.8.17 — it's the brand asset and the visual anchor for "Franklin
-  // is Ben Franklin's AI heir." Users who want a 2-line startup (scripting,
-  // narrow terminals, CI) can set FRANKLIN_BANNER=compact.
-  const style = process.env.FRANKLIN_BANNER?.toLowerCase();
-  if (style === 'compact' || style === 'minimal') {
-    printCompactBanner(version);
-  } else {
-    printLegacyBanner(version);
-  }
+  for (const line of getBannerLines(version)) console.log(line);
+  for (const line of getUpdateNoticeLines()) console.log(line);
+}
 
-  // Kick off a background refresh for *next* startup, and print a hint now
-  // if the cache already knows about a newer version. All wrapped in
-  // try/catch because a banner should never be the reason startup breaks.
+/**
+ * Kick off a background refresh for *next* startup, and return a hint now if
+ * the cache already knows about a newer version. The interactive UI renders
+ * these lines in its transcript; printBanner prints them. Wrapped in
+ * try/catch because a banner should never be the reason startup breaks.
+ */
+export function getUpdateNoticeLines(): string[] {
   try {
     kickoffVersionCheck();
     const update = getAvailableUpdate();
-    if (update) {
-      console.log(
-        chalk.yellow('⟳ ') +
+    if (!update) return [];
+    return [
+      chalk.yellow('⟳ ') +
         chalk.bold(`Franklin Agent ${update.latest}`) +
         chalk.dim(` available — you have ${update.current}`),
-      );
-      console.log(
-        chalk.dim('  Run: ') +
-        chalk.bold('npm install -g @blockrun/franklin@latest'),
-      );
-      console.log('');
-    }
-  } catch { /* version-check is best-effort; never block startup */ }
+      chalk.dim('  Run: ') + chalk.bold('npm install -g @blockrun/franklin@latest'),
+      '',
+    ];
+  } catch {
+    return []; /* version-check is best-effort; never block startup */
+  }
 }
 
-function printCompactBanner(version: string): void {
+export function getBannerLines(
+  version: string,
+  dimensions: { columns?: number; rows?: number; isTTY?: boolean } = {},
+): string[] {
+  // Full portrait banner (Ben Franklin + FRANKLIN block art) is the default
+  // since v3.8.17 — it's the brand asset and the visual anchor for "Franklin
+  // is Ben Franklin's AI heir." Short interactive panes get the compact form
+  // automatically so the banner + startup details leave room for the prompt.
+  // Users can still override with FRANKLIN_BANNER=compact|full.
+  const style = process.env.FRANKLIN_BANNER?.toLowerCase();
+  const columns = dimensions.columns ?? process.stdout.columns ?? 80;
+  const rows = dimensions.rows ?? process.stdout.rows ?? 24;
+  const isTTY = dimensions.isTTY ?? process.stdout.isTTY;
+  const shortInteractivePane = isTTY && rows < 28;
+  if (style === 'compact' || style === 'minimal' || (style !== 'full' && shortInteractivePane)) {
+    return compactBannerLines(version);
+  }
+  return legacyBannerLines(version, columns);
+}
+
+function compactBannerLines(version: string): string[] {
   const title = chalk.bold.hex(GOLD_START)('FRANKLIN');
   const meta = chalk.dim(` Agent  ·  blockrun.ai  ·  v${version}`);
-  console.log(`${title}${meta}`);
-  console.log(chalk.dim('The AI agent with a wallet'));
-  console.log('');
+  return [`${title}${meta}`, chalk.dim('The AI agent with a wallet'), ''];
 }
 
-function printLegacyBanner(version: string): void {
-  const termWidth = process.stdout.columns ?? 80;
-  const useSideBySide = termWidth >= MIN_WIDTH_FOR_PORTRAIT;
+function legacyBannerLines(version: string, columns: number): string[] {
+  const useSideBySide = columns >= MIN_WIDTH_FOR_PORTRAIT;
 
   if (useSideBySide) {
-    printSideBySide(version);
-  } else {
-    printTextOnly(version);
+    return sideBySideBannerLines(version);
   }
+  return textOnlyBannerLines(version);
 }
 
 /**
@@ -161,7 +172,7 @@ function printLegacyBanner(version: string): void {
  *   [portrait row 7]   ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝...
  *   [portrait row 8]   blockrun.ai · The AI agent with a wallet · vX
  */
-function printSideBySide(version: string): void {
+function sideBySideBannerLines(version: string): string[] {
   const TEXT_TOP_OFFSET = 1;  // rows of portrait above the text
   const PORTRAIT_WIDTH = 17;  // columns (char width) of the portrait + 1 pad
   const GAP = '  ';           // gap between portrait and text
@@ -170,6 +181,7 @@ function printSideBySide(version: string): void {
   const textRows = FRANKLIN_ART.length;
   const totalRows = Math.max(portraitRows.length, TEXT_TOP_OFFSET + textRows + 2);
 
+  const lines: string[] = [];
   for (let i = 0; i < totalRows; i++) {
     const portraitLine = i < portraitRows.length
       ? padVisible(portraitRows[i], PORTRAIT_WIDTH)
@@ -196,26 +208,29 @@ function printSideBySide(version: string): void {
 
     // Write with a reset at the very start to prevent stray bg from the
     // previous line bleeding into the current row's portrait column.
-    process.stdout.write('\x1b[0m' + portraitLine + GAP + textCol + '\x1b[0m\n');
+    lines.push('\x1b[0m' + portraitLine + GAP + textCol + '\x1b[0m');
   }
   // Trailing blank line for breathing room
-  process.stdout.write('\n');
+  lines.push('');
+  return lines;
 }
 
 /**
  * Compact layout for narrow terminals: just the FRANKLIN text block with
  * its gradient, no portrait. Matches the v3.1.0 banner exactly.
  */
-function printTextOnly(version: string): void {
+function textOnlyBannerLines(version: string): string[] {
   const textRows = FRANKLIN_ART.length;
+  const lines: string[] = [];
   for (let i = 0; i < textRows; i++) {
     const t = textRows === 1 ? 0 : i / (textRows - 1);
     const color = interpolateHex(GOLD_START, EMERALD_END, t);
-    console.log(chalk.hex(color)(FRANKLIN_ART[i]));
+    lines.push(chalk.hex(color)(FRANKLIN_ART[i]));
   }
-  console.log(
+  lines.push(
     chalk.bold.hex(GOLD_START)('  blockrun.ai') +
-      chalk.dim('  ·  The AI agent with a wallet  ·  v' + version) +
-      '\n'
+      chalk.dim('  ·  The AI agent with a wallet  ·  v' + version),
   );
+  lines.push('');
+  return lines;
 }

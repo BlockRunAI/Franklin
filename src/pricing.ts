@@ -223,7 +223,7 @@ const LEGACY_PRICING: Record<string, TokenPricing> = {
   'xai/grok-2-vision': { input: 1.25, output: 2.5 }, // served as grok-4.3
   'xai/grok-3': { input: 1.25, output: 2.5 }, // served as grok-4.3 (was $3/$15)
   'minimax/minimax-m2.5': { input: 0.3, output: 1.2 },
-  // K2.x (probed): the bare `kimi`/`k2.*` shortcuts resolve to K3, the
+  // K2.x (probed): the bare `kimi`/`k2.*` shortcuts resolve to K3.1 Pro, the
   // explicit ids still answer.
   'moonshot/kimi-k2.7': { input: 0.95, output: 4.0 },
   'moonshot/kimi-k2.6': { input: 0.95, output: 4.0 },
