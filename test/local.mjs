@@ -5889,32 +5889,32 @@ test('dynamic tool visibility: FRANKLIN_DYNAMIC_TOOLS=0 opts out of the split', 
   }
 });
 
-test('gateway-models: estimateCostUsd dispatches per billing_mode with 5% margin + $0.001 fee', async () => {
+test('gateway-models: estimateCostUsd dispatches per billing_mode with the media margin (1 since 2026-11-30) + $0.001 fee', async () => {
   const { estimateCostUsd } = await import('../dist/gateway-models.js');
   // Every paid charge carries the flat $0.001 gateway transaction fee on top
-  // of the 5% margin (upstream transaction-fee.ts; $0 stays $0).
+  // of the media margin, which is 1 since 2026-11-30 (upstream transaction-fee.ts; $0 stays $0).
   const FEE = 0.001;
 
-  // per_image: base * quantity * 1.05 + fee
+  // per_image: base * quantity + fee
   const perImage = { id: 'openai/gpt-image-2', name: 'GPT Image 2', billing_mode: 'per_image', categories: ['image'], pricing: { per_image: 0.06 } };
-  assert.equal(estimateCostUsd(perImage, { quantity: 1 }), +(0.06 * 1.05 + FEE).toFixed(6));
-  assert.equal(estimateCostUsd(perImage, { quantity: 3 }), +(0.06 * 3 * 1.05 + FEE).toFixed(6));
+  assert.equal(estimateCostUsd(perImage, { quantity: 1 }), +(0.06 + FEE).toFixed(6));
+  assert.equal(estimateCostUsd(perImage, { quantity: 3 }), +(0.06 * 3 + FEE).toFixed(6));
 
-  // per_second: base * duration * 1.05 + fee, honors user override
+  // per_second: base * duration + fee, honors user override
   const perSecond = { id: 'bytedance/seedance-2.0-fast', name: 'Seedance Fast', billing_mode: 'per_second', categories: ['video'],
                      pricing: { per_second: 0.15, default_duration_seconds: 5, max_duration_seconds: 10 } };
-  assert.equal(estimateCostUsd(perSecond, { duration_seconds: 5 }), +(0.15 * 5 * 1.05 + FEE).toFixed(6));
-  assert.equal(estimateCostUsd(perSecond, { duration_seconds: 10 }), +(0.15 * 10 * 1.05 + FEE).toFixed(6));
+  assert.equal(estimateCostUsd(perSecond, { duration_seconds: 5 }), +(0.15 * 5 + FEE).toFixed(6));
+  assert.equal(estimateCostUsd(perSecond, { duration_seconds: 10 }), +(0.15 * 10 + FEE).toFixed(6));
   // Falls back to default_duration_seconds when unspecified
-  assert.equal(estimateCostUsd(perSecond, {}), +(0.15 * 5 * 1.05 + FEE).toFixed(6));
+  assert.equal(estimateCostUsd(perSecond, {}), +(0.15 * 5 + FEE).toFixed(6));
 
   // per_track
   const perTrack = { id: 'minimax/music-2.5+', name: 'Minimax Music', billing_mode: 'per_track', categories: ['music'], pricing: { per_track: 0.15 } };
-  assert.equal(estimateCostUsd(perTrack), +(0.15 * 1.05 + FEE).toFixed(6));
+  assert.equal(estimateCostUsd(perTrack), +(0.15 + FEE).toFixed(6));
 
   // flat
   const flat = { id: 'zai/glm-5.1', name: 'GLM-5.1', billing_mode: 'flat', categories: ['chat'], pricing: { flat: 0.001 } };
-  assert.equal(estimateCostUsd(flat), +(0.001 * 1.05 + FEE).toFixed(6));
+  assert.equal(estimateCostUsd(flat), +(0.001 + FEE).toFixed(6));
 
   // free always zero
   const free = { id: 'nvidia/glm-4.7', name: 'GLM-4.7', billing_mode: 'free', categories: ['chat'], pricing: { input: 0, output: 0 } };
@@ -7470,7 +7470,7 @@ test('qwen3.7-max: gateway rates, 1M context, and 65K output are pinned', async 
   const { getContextWindow } = await import('../dist/agent/tokens.js');
   const { getMaxOutputTokens } = await import('../dist/agent/optimize.js');
 
-  assert.deepEqual(MODEL_PRICING['qwen/qwen3.7-max'], { input: 1.475, output: 4.425, platformFeePercent: 5 });
+  assert.deepEqual(MODEL_PRICING['qwen/qwen3.7-max'], { input: 1.475, output: 4.425 });
   assert.equal(getContextWindow('qwen/qwen3.7-max'), 1_000_000,
     'must not fall through to the generic 128k `qwen` fallback');
   assert.equal(getMaxOutputTokens('qwen/qwen3.7-max'), 65_536,
@@ -12365,7 +12365,7 @@ test('catalog sync 2026-08-29: GLM-5.3 Flash is priced, sized, vision-tagged and
   const { getContextWindow } = await import('../dist/agent/tokens.js');
   const { isVisionModel } = await import('../dist/router/vision.js');
   const { resolveModel, PICKER_CATEGORIES } = await import('../dist/ui/model-picker.js');
-  assert.deepEqual(MODEL_PRICING['zai/glm-5.3-flash'], { input: 0.15, output: 0.5, platformFeePercent: 5 });
+  assert.deepEqual(MODEL_PRICING['zai/glm-5.3-flash'], { input: 0.15, output: 0.5 });
   assert.equal(getContextWindow('zai/glm-5.3-flash'), 1_000_000);
   assert.equal(isVisionModel('zai/glm-5.3-flash'), true);
   assert.equal(isVisionModel('zai/glm-5.3'), false, 'only the Flash SKU is multimodal in the catalog');
@@ -13196,7 +13196,7 @@ test('2026-10-20: bare flash / glm follow their flagships, price-neutral and on 
 test('2026-10-20: deepseek-v4.1-flash is priced and pinnable; the dead nvidia DeepSeek SKUs are not free', async () => {
   const { resolveModel } = await import('../dist/ui/model-picker.js');
   const { MODEL_PRICING } = await import('../dist/pricing.js');
-  assert.deepEqual(MODEL_PRICING['deepseek/deepseek-v4.1-flash'], { input: 0.14, output: 0.28, platformFeePercent: 5 });
+  assert.deepEqual(MODEL_PRICING['deepseek/deepseek-v4.1-flash'], { input: 0.14, output: 0.28 });
   assert.equal(resolveModel('deepseek-v4.1-flash'), 'deepseek/deepseek-v4.1-flash');
   assert.equal(resolveModel('v4.1-flash'), 'deepseek/deepseek-v4.1-flash');
   // Both chains list it (sol.blockrun.ai since 2026-10-20), so the bare alias

@@ -12,8 +12,8 @@
  * an estimated charge. Token-metered chat is billed at the provider's list
  * rate plus the platform fee each paid row publishes as
  * `platform_fee_percent` (PF-8, read by pricing.ts platformFeePercent);
- * media (image/video/music/speech/sfx) and Live Search carry a 5% platform
- * fee. Every paid call adds a flat $0.001 per-transaction fee (Base since
+ * media (image/video/music/speech/sfx) and Live Search carry no markup
+ * since 2026-11-30 (they carried 5% before). Every paid call adds a flat $0.001 per-transaction fee (Base since
  * 2026-07-10; Solana instead enforces a $0.001 minimum per call with no
  * service fee — the flat-fee estimate over-counts there by ≤$0.001, which
  * is the safe direction for budget tracking).
@@ -183,11 +183,14 @@ export async function findModel(id: string): Promise<GatewayModel | null> {
 
 /**
  * Platform fee multiplier on MEDIA (per_image / per_second / per_track /
- * per_character / per_generation / flat) list prices. Token-metered chat
- * does not use this constant: its fee comes from each row's
- * `platform_fee_percent` (pricing.ts platformFeePercent / estimateCost).
+ * per_character / per_generation / flat) list prices. 1 since 2026-11-30:
+ * the gateways dropped their 5% media markup (owner decision; blockrun#1188,
+ * blockrun-sol#689), so media is billed at the listed price. Token-metered
+ * chat does not use this constant: its fee comes from each row's
+ * `platform_fee_percent` (pricing.ts platformFeePercent / estimateCost),
+ * which the gateways now publish as 0.
  */
-export const GATEWAY_MARGIN = 1.05;
+export const GATEWAY_MARGIN = 1;
 
 /**
  * Flat per-transaction fee (USD) the gateway adds on top of the margined
