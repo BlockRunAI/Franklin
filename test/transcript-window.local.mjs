@@ -169,27 +169,51 @@ test('dialog body window: long plans scroll instead of pushing the decision row 
   assert.equal(fits.maxOffset, 0);
 });
 
-test('AskUser dialog: pages through wrapped options with the question at the top', () => {
-  const question = 'Which rollout plan should we use?';
-  const options = [
-    'Canary rollout',
-    'Staged rollout',
-    'Blue-green deployment',
-    'Rolling deployment',
-    'Scheduled maintenance',
-    'Defer the rollout',
-  ].map(label => `${label}: review the service metrics and confirm the rollback plan with the on-call engineer before updating the production servers.`);
-  const windowAt = offset => windowAskUserDialog(question, options, 80 - 8, 24, 0, offset);
+const rolloutQuestion = 'Which rollout plan should we use?';
+const rolloutOptions = [
+  'Canary rollout',
+  'Staged rollout',
+  'Blue-green deployment',
+  'Rolling deployment',
+  'Scheduled maintenance',
+  'Defer the rollout',
+  'Cancel the rollout',
+  'Pause the rollout',
+].map(label => `${label}: review the service metrics and confirm the rollback plan with the on-call engineer before updating the production servers.`);
+
+test('AskUser dialog: shows all six wrapped options in an 80×24 terminal', () => {
+  const options = rolloutOptions.slice(0, 6);
+  const dialog = windowAskUserDialog(rolloutQuestion, options, 72, 24, 0, 0);
+
+  assert.equal(dialog.hiddenBelow, 0);
+  assert.equal(dialog.maxOffset, 0);
+  assert.deepEqual(dialog.visible, [
+    rolloutQuestion,
+    ...options.flatMap((option, i) =>
+      wrapForTerminal(`${i + 1}. ${option}`, 69).map((line, j) => j === 0 ? line : `   ${line}`),
+    ),
+  ]);
+});
+
+test('AskUser dialog: pages through eight wrapped options in an 80×24 terminal', () => {
+  const windowAt = offset => windowAskUserDialog(rolloutQuestion, rolloutOptions, 72, 24, 0, offset);
   const top = windowAt(0);
 
-  assert.equal(top.visible[0], question);
+  assert.equal(top.visible[0], rolloutQuestion);
   assert.match(top.visible[1], /^1\. Canary rollout/);
   assert.match(top.visible[2], /^ {3}\S/);
   assert.ok(top.hiddenBelow > 0);
-  assert.equal(top.visible.length, top.bodyRows);
-  const bottom = windowAt(top.maxOffset);
-  assert.ok(bottom.visible.some(line => line.startsWith('6. Defer the rollout')));
+  assert.equal(top.visible.length + 1, 24 - 5);
+
+  const middle = windowAt(1);
+  assert.ok(middle.hiddenAbove > 0 && middle.hiddenBelow > 0);
+  assert.equal(middle.visible.length + 2, 24 - 5);
+
+  const bottom = windowAt(top.bodyRows - 2);
+  assert.ok(bottom.visible.some(line => line.startsWith('8. Pause the rollout')));
+  assert.match(bottom.visible.at(-1), /production servers\.$/);
   assert.equal(bottom.hiddenBelow, 0);
+  assert.equal(bottom.visible.length + 1, 24 - 5);
 });
 
 test('continue transcript: preserves every message, full text, and line breaks', () => {

@@ -300,11 +300,27 @@ export function windowAskUserDialog(
   const optionLines = options.flatMap((option, i) =>
     indentRows(wrapForTerminal(`${i + 1}. ${option}`, width - 3), '', '   '),
   );
-  // Reserve seven rows for the dialog frame and answer, plus two scroll markers.
-  // Allow a one-row body when shared UI or a wrapped answer leaves little room.
-  const bodyRows = Math.max(1, terminalRows - 7 - 2 - sharedRows);
+  const lines = [...questionLines, ...optionLines];
+  // Margin, header, top border, bottom border, and the first answer row.
+  const availableRows = Math.max(1, terminalRows - 5 - sharedRows);
+  if (lines.length <= availableRows) {
+    return {
+      ...windowDialogBody(lines, availableRows, offset),
+      questionRows: questionLines.length,
+      bodyRows: lines.length,
+    };
+  }
+
+  // The first and last pages show one marker. Interior pages show both.
+  const edgeRows = Math.max(1, availableRows - 1);
+  const maxOffset = lines.length - edgeRows;
+  const start = Math.min(maxOffset, Math.max(0, Math.floor(offset)));
+  const bodyRows = start === 0 || start === maxOffset ? edgeRows : Math.max(1, availableRows - 2);
   return {
-    ...windowDialogBody([...questionLines, ...optionLines], bodyRows, offset),
+    visible: lines.slice(start, start + bodyRows),
+    hiddenAbove: start,
+    hiddenBelow: lines.length - start - bodyRows,
+    maxOffset,
     questionRows: questionLines.length,
     bodyRows,
   };
