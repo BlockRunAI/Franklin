@@ -1,5 +1,19 @@
 # Changelog
 
+## Franklin Agent 3.49.36 — model catalog 2026.12.01.1; no media markup
+
+Bump @blockrun/model-catalog to 8405f82 (catalog 2026.12.01.1; root and
+Desktop pins).
+
+- **Gemini 4 Argon and Carbon at $4/$20 in the bundled catalog too.** The
+  offline snapshot now matches the gateways (Google's standard rate from
+  2026-12-01), so a cold start no longer estimates either model at half.
+- **No platform fee, no media markup.** The gateways dropped their 5% chat
+  platform fee and 5% media markup on 2026-11-30. Chat rows now publish
+  `platform_fee_percent: 0`, and `GATEWAY_MARGIN` is 1, so image, video,
+  music, speech and sound-effect estimates no longer add 5%. Every paid call
+  still adds the flat $0.001 transaction fee on Base.
+
 ## Franklin Agent 3.49.35 — Gemini 4 Argon and Carbon at $4/$20 (2026-12-01)
 
 Google's introductory $2/$10 rate for Gemini 4 Argon and Carbon ended on
