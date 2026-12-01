@@ -18,6 +18,7 @@ const {
   sliceTranscriptWindow,
   stripSgrMouse,
   truncateToWidth,
+  windowAskUserDialog,
   windowDialogBody,
   wrapForTerminal,
 } = await import('../dist/ui/transcript-window.js');
@@ -166,6 +167,29 @@ test('dialog body window: long plans scroll instead of pushing the decision row 
   const fits = windowDialogBody(lines.slice(0, 4), 10, 5);
   assert.deepEqual(fits.visible, lines.slice(0, 4));
   assert.equal(fits.maxOffset, 0);
+});
+
+test('AskUser dialog: pages through wrapped options with the question at the top', () => {
+  const question = 'Which rollout plan should we use?';
+  const options = [
+    'Canary rollout',
+    'Staged rollout',
+    'Blue-green deployment',
+    'Rolling deployment',
+    'Scheduled maintenance',
+    'Defer the rollout',
+  ].map(label => `${label}: review the service metrics and confirm the rollback plan with the on-call engineer before updating the production servers.`);
+  const windowAt = offset => windowAskUserDialog(question, options, 80 - 8, 24, 0, offset);
+  const top = windowAt(0);
+
+  assert.equal(top.visible[0], question);
+  assert.match(top.visible[1], /^1\. Canary rollout/);
+  assert.match(top.visible[2], /^ {3}\S/);
+  assert.ok(top.hiddenBelow > 0);
+  assert.equal(top.visible.length, top.bodyRows);
+  const bottom = windowAt(top.maxOffset);
+  assert.ok(bottom.visible.some(line => line.startsWith('6. Defer the rollout')));
+  assert.equal(bottom.hiddenBelow, 0);
 });
 
 test('continue transcript: preserves every message, full text, and line breaks', () => {

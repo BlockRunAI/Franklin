@@ -286,3 +286,26 @@ export function windowDialogBody(
     maxOffset,
   };
 }
+
+/** Keep the question and all wrapped options in the same scrollable body. */
+export function windowAskUserDialog(
+  question: string,
+  options: readonly string[],
+  width: number,
+  terminalRows: number,
+  sharedRows: number,
+  offset: number,
+) {
+  const questionLines = wrapForTerminal(question, width);
+  const optionLines = options.flatMap((option, i) =>
+    indentRows(wrapForTerminal(`${i + 1}. ${option}`, width - 3), '', '   '),
+  );
+  // Reserve seven rows for the dialog frame and answer, plus two scroll markers.
+  // Allow a one-row body when shared UI or a wrapped answer leaves little room.
+  const bodyRows = Math.max(1, terminalRows - 7 - 2 - sharedRows);
+  return {
+    ...windowDialogBody([...questionLines, ...optionLines], bodyRows, offset),
+    questionRows: questionLines.length,
+    bodyRows,
+  };
+}

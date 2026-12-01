@@ -34,6 +34,7 @@ import {
   isSgrMouseInput,
   sliceTranscriptWindow,
   stripSgrMouse,
+  windowAskUserDialog,
   windowDialogBody,
   wrapForTerminal,
   displayWidth,
@@ -1838,13 +1839,6 @@ function RunCodeApp({
   const permissionBody = permissionRequest
     ? wrapForTerminal(permissionRequest.description, dialogWidth)
     : [];
-  const askUserBody = askUserRequest ? wrapForTerminal(askUserRequest.question, dialogWidth) : [];
-  // Options are part of what the user decides on (a trade's cap can sit in
-  // the label), so they wrap in full — never truncate — and every row counts.
-  const askUserOptionLines = (askUserRequest?.options ?? []).flatMap((opt, i) =>
-    wrapForTerminal(`${i + 1}. ${opt}`, dialogWidth - 3).map((line, j) => (j === 0 ? line : `   ${line}`)),
-  );
-  const askUserOptionRows = askUserOptionLines.length;
   // Other live-area content that stays up while a dialog is open (running
   // tools, thinking and streaming are hidden then): the status line, the
   // /wallet panel, and the typed answer once it wraps past one row.
@@ -1852,16 +1846,14 @@ function RunCodeApp({
     ? Math.max(1, Math.ceil(displayWidth(`answer> ${askUserInput}`) / Math.max(1, termCols - 5)))
     : 0;
   const dialogSharedRows = (statusMsg ? 1 : 0) + (showWallet ? 7 : 0) + Math.max(0, answerRows - 1);
-  // Chrome: margin, header, box top, (tool name), box bottom, decision row,
-  // plus two rows reserved for the "more above / below" markers.
-  const dialogBodyRows = permissionRequest
-    ? Math.max(3, termRows - 8 - 2 - dialogSharedRows)
-    : Math.max(3, termRows - 7 - askUserOptionRows - 2 - dialogSharedRows);
-  const dialogWindow = windowDialogBody(
-    permissionRequest ? permissionBody : askUserBody,
-    dialogBodyRows,
-    dialogScroll,
-  );
+  const askUserWindow = askUserRequest && !permissionRequest
+    ? windowAskUserDialog(
+      askUserRequest.question, askUserRequest.options ?? [], dialogWidth, termRows, dialogSharedRows, dialogScroll,
+    )
+    : null;
+  // The permission dialog reserves a row for the tool name.
+  const dialogBodyRows = askUserWindow?.bodyRows ?? Math.max(3, termRows - 8 - 2 - dialogSharedRows);
+  const dialogWindow = askUserWindow ?? windowDialogBody(permissionBody, dialogBodyRows, dialogScroll);
   const dialogMaxOffset = permissionRequest || askUserRequest ? dialogWindow.maxOffset : 0;
   // The scroll handler reads these; write them after commit so a render React
   // discards can't leave values from a tree that never reached the screen.
@@ -1969,22 +1961,23 @@ function RunCodeApp({
 
       {/* AskUser dialog — text input for agent questions. Same urgency
           treatment as permission: bright header, hidden noise around it. */}
-      {askUserRequest && (
+      {askUserRequest && askUserWindow && (
         <Box flexDirection="column" marginTop={1} marginLeft={2}>
           <Text color="magenta" bold>━━━━━━━━━━ ⚠  ANSWER REQUIRED  ⚠ ━━━━━━━━━━</Text>
           <Text color="cyan">╭─ Question ─────────────────────────────</Text>
           {dialogWindow.hiddenAbove > 0 && (
             <Text color="cyan" wrap="truncate-end">│ <Text dimColor>↑ {dialogWindow.hiddenAbove} more above {dialogScrollHint}</Text></Text>
           )}
-          {dialogWindow.visible.map((line, i) => (
-            <Text key={i} wrap="truncate-end" color="cyan">│ <Text bold>{line}</Text></Text>
-          ))}
+          {dialogWindow.visible.map((line, i) =>
+            dialogWindow.hiddenAbove + i < askUserWindow.questionRows ? (
+              <Text key={i} wrap="truncate-end" color="cyan">│ <Text bold>{line}</Text></Text>
+            ) : (
+              <Text key={i} dimColor wrap="truncate-end">│ {line}</Text>
+            ),
+          )}
           {dialogWindow.hiddenBelow > 0 && (
             <Text color="cyan" wrap="truncate-end">│ <Text bold color="yellow">↓ {dialogWindow.hiddenBelow} more below — read before answering</Text><Text dimColor> {dialogScrollHint}</Text></Text>
           )}
-          {askUserOptionLines.map((line, i) => (
-            <Text key={i} dimColor wrap="truncate-end">│ {line}</Text>
-          ))}
           <Text color="cyan">╰─────────────────────────────────────</Text>
           <Box marginLeft={2}>
             <Text bold>answer&gt; </Text>
