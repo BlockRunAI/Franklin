@@ -50,6 +50,19 @@ const BALANCE_CACHE_MS = 5_000;
 export const AMBIGUOUS_GRACE_MS = 30_000;
 
 /**
+ * Headroom is compared in whole micro-dollars (USDC's 6 decimals), not in
+ * float dollars. Summing float holds drifts: with a $0.30 balance and three
+ * $0.10 holds, `0.3 - (0.1 + 0.1)` is 0.09999999999999998, so the third hold
+ * was refused although it fits exactly. Rounding each figure to micros once
+ * keeps the sums exact. The holds paid tools take are already whole atomic
+ * units (`maxSignableAtomic() / 1e6`), so the rounding moves none of them.
+ * Infinity (the fail-open balance) stays Infinity.
+ */
+function toMicros(usd: number): number {
+  return Math.round(usd * 1_000_000);
+}
+
+/**
  * A Solana zero is not a balance — it is the SDK's error value too.
  *
  * `SolanaLLMClient.getBalance()` catches every transport error and returns 0,
@@ -151,11 +164,15 @@ class WalletReservationManager {
     return this.balanceFetchInflight;
   }
 
-  private totalReserved(): number {
+  private totalReservedMicros(): number {
     let sum = 0;
-    for (const v of this.reserved.values()) sum += v;
-    for (const e of this.ambiguous.values()) sum += e.amountUsd;
+    for (const v of this.reserved.values()) sum += toMicros(v);
+    for (const e of this.ambiguous.values()) sum += toMicros(e.amountUsd);
     return sum;
+  }
+
+  private totalReserved(): number {
+    return this.totalReservedMicros() / 1_000_000;
   }
 
   /**
@@ -176,8 +193,8 @@ class WalletReservationManager {
       return { id: `free-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, amountUsd: 0 };
     }
     const balance = await this.fetchBalance();
-    const available = balance - this.totalReserved();
-    if (available < amountUsd) return null;
+    const availableMicros = toMicros(balance) - this.totalReservedMicros();
+    if (availableMicros < toMicros(amountUsd)) return null;
 
     const id = `res-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     this.reserved.set(id, amountUsd);
