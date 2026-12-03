@@ -1,12 +1,15 @@
 /**
- * Music Generation capability — generate ~3-minute MP3 tracks via the
- * BlockRun `/v1/audio/generations` endpoint. Uses x402 payment (Base
- * or Solana) and shares the same pattern as VideoGen.
+ * Music Generation capability — generate MP3 tracks via the BlockRun
+ * `/v1/audio/generations` endpoint. Uses x402 payment (Base or Solana)
+ * and shares the same pattern as VideoGen.
  *
- * Default model `minimax/music-2.5+` bills $0.1575/call and returns a
- * ~3-minute track regardless of duration hint. Generation takes 1-3
- * minutes — the HTTP connection stays open until the upstream job
- * finishes, so the caller issues a single POST and waits.
+ * Models, each a flat price per track (Base adds its $0.001 fee):
+ * - `minimax/music-2.5+` (default): $0.20, a ~3-minute track whatever the
+ *   duration hint; generation takes 1-3 minutes.
+ * - `google/lyria-3.5`: $0.08, songs up to a few minutes whose length
+ *   follows `duration_seconds` approximately; ~15-60 seconds.
+ * - `google/lyria-3-clip`: $0.04, always a 30-second clip; ~15 seconds.
+ * A fast track comes back on the POST; a slow one answers 202 + poll_url.
  *
  * The generated URL is time-limited (~24h) from the upstream CDN, so
  * the tool downloads the MP3 to disk immediately and stores the local
@@ -53,21 +56,41 @@ export interface MusicGenDeps {
 }
 
 const DEFAULT_MODEL = 'minimax/music-2.5+';
-// Flat per-track price for the default model — already margin-inclusive
-// ($0.15/track × 1.05 gateway margin). Fallback when the catalog is unavailable.
-const PRICE_USD = 0.1575;
+// Flat per-track charge on Base (price + the $0.001 fee) for each known model,
+// used when the catalog is unavailable. MiniMax's $0.20 is the gateways' fixed
+// final price; Lyria is Google's list price (2026-12-03). An unknown model
+// falls back to the dearest row, so it can never be undercounted.
+const PRICE_USD: Record<string, number> = {
+  'minimax/music-2.5+': 0.2,
+  'google/lyria-3.5': 0.081,
+  'google/lyria-3-clip': 0.041,
+};
+const MAX_PRICE_USD = Math.max(...Object.values(PRICE_USD));
+
+/** The flat fallback for `modelId` (the dearest known track when unknown). */
+function fallbackMusicPrice(modelId: string): number {
+  return Object.hasOwn(PRICE_USD, modelId) ? PRICE_USD[modelId] : MAX_PRICE_USD;
+}
 
 /**
  * Resolve the per-track USD cost for the budget check + asset record. The `model`
  * param is caller-selectable, so a pricier non-default music model would be
  * charged its real price by the gateway but counted at the flat default
  * otherwise — the same undercount class the ImageGen/VideoGen fixes close. Take
- * the higher of the live catalog price (already margin-inclusive via
- * estimateCostUsd) and the flat PRICE_USD. Exported for tests.
+ * the higher of the live catalog price (already fee-inclusive via
+ * estimateCostUsd) and that model's own flat fallback — not the default's, which
+ * would book a $0.04 Lyria clip at MiniMax's $0.20. Exported for tests.
  */
-export function resolveMusicUnitCost(catalogModel: GatewayModel | null): number {
+export function resolveMusicUnitCost(catalogModel: GatewayModel | null, modelId: string = catalogModel?.id ?? DEFAULT_MODEL): number {
   const catalogUsd = catalogModel ? estimateCostUsd(catalogModel, {}) : 0;
-  return Math.max(catalogUsd, PRICE_USD);
+  return Math.max(catalogUsd, fallbackMusicPrice(modelId));
+}
+
+/** What to report when the gateway gives no duration. */
+function fallbackDurationSeconds(modelId: string): number | undefined {
+  if (modelId === 'google/lyria-3-clip') return 30;
+  if (modelId === 'google/lyria-3.5') return undefined;
+  return 180;
 }
 // MiniMax generation is 1-3 minutes + small buffer for payment + download.
 const GEN_TIMEOUT_MS = 240_000;
@@ -98,7 +121,7 @@ function buildExecute(deps: MusicGenDeps) {
     try {
       musicCatalogModel = await findModel(musicModel);
     } catch { /* catalog unreachable — resolveMusicUnitCost falls back to PRICE_USD */ }
-    const trackCostUsd = resolveMusicUnitCost(musicCatalogModel);
+    const trackCostUsd = resolveMusicUnitCost(musicCatalogModel, musicModel);
 
     if (contentId && deps.library) {
       const content = deps.library.get(contentId);
@@ -258,7 +281,7 @@ function buildExecute(deps: MusicGenDeps) {
 
       const fileSize = fs.statSync(outPath).size;
       const sizeMB = (fileSize / 1_048_576).toFixed(1);
-      const dur = track.duration_seconds ?? 180;
+      const dur = track.duration_seconds ?? fallbackDurationSeconds(musicModel);
       const lyricsPreview = track.lyrics
         ? `\n\n**Generated lyrics:**\n\n${track.lyrics.slice(0, 600)}${track.lyrics.length > 600 ? '\n...' : ''}`
         : '';
@@ -290,7 +313,7 @@ function buildExecute(deps: MusicGenDeps) {
 
       return {
         output:
-          `Track saved to ${outPath} (${sizeMB}MB, ${dur}s, ${musicModel})\n` +
+          `Track saved to ${outPath} (${sizeMB}MB, ${dur !== undefined ? `${dur}s` : 'length not reported'}, ${musicModel})\n` +
           `Prompt sent: ${prompt}\n\n` +
           `Open with: open ${outPath}${lyricsPreview}${contentSummary}`,
       };
@@ -383,13 +406,16 @@ export function createMusicGenCapability(deps: MusicGenDeps = {}): CapabilityHan
     spec: {
       name: 'MusicGen',
       description:
-        "Generate a ~3-minute MP3 track from a text prompt (plus optional " +
-        "lyrics or instrumental flag). Calls BlockRun's /v1/audio/generations. " +
-        "Costs $0.1575 per call — bills a flat rate, MiniMax ignores " +
-        "duration hints and always returns ~3 min. Generation takes 1–3 " +
-        "minutes. ALWAYS confirm with the user before calling — music is " +
-        "expensive and slow. Pass contentId to attach to a Content piece " +
-        "(budget is checked before paying).",
+        "Generate an MP3 track from a text prompt (plus optional lyrics or " +
+        "instrumental flag). Calls BlockRun's /v1/audio/generations. Flat " +
+        "price per track (Base adds $0.001): minimax/music-2.5+ (default) " +
+        "$0.20, always ~3 min, takes 1–3 minutes; google/lyria-3.5 $0.08, " +
+        "length follows duration_seconds roughly, takes ~15–60s, returns " +
+        "timestamped lyrics; google/lyria-3-clip $0.04, always 30s, takes " +
+        "~15s. A prompt refused by the model's content policy gets a 400 " +
+        "and is not charged. ALWAYS confirm with the user before calling. " +
+        "Pass contentId to attach to a Content piece (budget is checked " +
+        "before paying).",
       input_schema: {
         type: 'object',
         properties: {
@@ -397,10 +423,10 @@ export function createMusicGenCapability(deps: MusicGenDeps = {}): CapabilityHan
             'The music model sees ONLY this text, never the conversation: when the user refers to earlier messages, ' +
             'write those details into the prompt.' },
           output_path: { type: 'string', description: 'Where to save the MP3. Default: generated-<timestamp>.mp3' },
-          model: { type: 'string', description: 'Music model. Default: minimax/music-2.5+' },
+          model: { type: 'string', description: 'Music model: minimax/music-2.5+ (default), google/lyria-3.5 or google/lyria-3-clip.' },
           instrumental: { type: 'boolean', description: 'No vocals. Cannot combine with `lyrics`.' },
           lyrics: { type: 'string', description: 'Custom lyrics. Cannot combine with `instrumental: true`.' },
-          duration_seconds: { type: 'number', description: 'Duration hint (ignored by MiniMax — always ~3 min).' },
+          duration_seconds: { type: 'number', description: 'Target length in seconds (5-240). Only google/lyria-3.5 follows it, roughly; MiniMax is always ~3 min and the Lyria clip always 30s.' },
           contentId: { type: 'string', description: 'Optional Content id to attach and budget against.' },
         },
         required: ['prompt'],

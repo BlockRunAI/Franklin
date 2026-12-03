@@ -109,6 +109,8 @@ function defaultVideoResolutionFor(modelId: string): string {
 
 export const MUSIC_MODELS: ChatModel[] = [
   { id: "minimax/music-2.5+", label: "MiniMax Music 2.5+" },
+  { id: "google/lyria-3.5", label: "Google Lyria 3.5" },
+  { id: "google/lyria-3-clip", label: "Google Lyria 3 Clip (30s)" },
 ];
 
 export interface ChatActivity {

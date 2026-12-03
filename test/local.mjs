@@ -6874,6 +6874,22 @@ test('desktop media mode tells the agent to resolve earlier context, not pass te
   assert.match(src, /never invent data/);
 });
 
+// The music picker and the MusicGen tool offer the same three models
+// (2026-12-03: Google Lyria 3.5 and Lyria 3 Clip joined MiniMax, the default).
+test('desktop music picker and MusicGen both offer MiniMax and the two Lyria models', async () => {
+  const src = readFileSync(new URL('../apps/desktop/src/hooks/use-franklin-chat.ts', import.meta.url), 'utf8');
+  const picker = src.slice(src.indexOf('export const MUSIC_MODELS'), src.indexOf('];', src.indexOf('export const MUSIC_MODELS')));
+  const ids = [...picker.matchAll(/id: "([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids, ['minimax/music-2.5+', 'google/lyria-3.5', 'google/lyria-3-clip'], 'MiniMax stays first: it is the default');
+  const { createMusicGenCapability } = await import('../dist/tools/musicgen.js');
+  const spec = createMusicGenCapability().spec;
+  for (const id of ids) {
+    assert.ok(spec.description.includes(id), `MusicGen description must name ${id}`);
+    assert.ok(spec.input_schema.properties.model.description.includes(id), `model param must name ${id}`);
+  }
+  assert.doesNotMatch(spec.description, /0\.1575/, 'the retired $0.1575 price is gone');
+});
+
 // A slow track outruns the gateway's inline window: 202 + poll_url, settled on
 // the first completed poll. MusicGen used to read the 202 body as the result and
 // fail with "No track URL returned" (found live on Arc, 2026-10-03).

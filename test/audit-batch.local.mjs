@@ -152,8 +152,16 @@ test('resolveMusicUnitCost prefers the per-track catalog price over the flat PRI
   const pricey = { id: 'some/pricey-music', billing_mode: 'per_track', pricing: { per_track: 0.30 } };
   assert.equal(resolveMusicUnitCost(pricey), 0.301,
     'catalog per-track price must win over the flat default-model PRICE_USD');
-  // Default model / cold catalog: the flat PRICE_USD (already margin-inclusive) holds.
-  assert.equal(resolveMusicUnitCost(null), 0.1575);
+  // Default model / cold catalog: the default's flat price ($0.199 + $0.001) holds.
+  assert.equal(resolveMusicUnitCost(null), 0.2);
+  // Lyria is booked at its OWN price, not MiniMax's: catalog $0.08 → $0.081.
+  const lyria = { id: 'google/lyria-3.5', billing_mode: 'per_track', pricing: { per_track: 0.08 } };
+  assert.equal(resolveMusicUnitCost(lyria, 'google/lyria-3.5'), 0.081);
+  assert.equal(resolveMusicUnitCost(null, 'google/lyria-3.5'), 0.081, 'cold catalog: the model\'s own fallback');
+  assert.equal(resolveMusicUnitCost(null, 'google/lyria-3-clip'), 0.041);
+  // An unknown model with a cold catalog is booked at the dearest known track.
+  assert.equal(resolveMusicUnitCost(null, 'some/new-music'), 0.2);
+  assert.equal(resolveMusicUnitCost(null, 'toString'), 0.2);
 });
 
 // ── prefetch stock cost is the REAL spend, not a hardcoded $0.001 on a cache hit ──
