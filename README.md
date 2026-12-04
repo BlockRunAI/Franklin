@@ -21,7 +21,7 @@
   <a href="https://github.com/BlockRunAI/Franklin/stargazers"><img src="https://img.shields.io/github/stars/BlockRunAI/Franklin?style=flat-square&color=FFD700&label=stars" alt="stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-blue?style=flat-square" alt="license"></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"></a>
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node"></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node-%E2%89%A520.19-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node"></a>
   <a href="https://x402.org"><img src="https://img.shields.io/badge/x402-native-10B981?style=flat-square" alt="x402"></a>
   <a href="https://t.me/blockrunAI"><img src="https://img.shields.io/badge/chat-telegram-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="telegram"></a>
 </p>
@@ -29,14 +29,14 @@
 <p>
   <a href="#quick-start">Quick&nbsp;start</a> ·
   <a href="#two-ways-to-pay">Two&nbsp;ways&nbsp;to&nbsp;pay</a> ·
-  <a href="#franklin-desktop-beta">Desktop</a> ·
-  <a href="#yopo">YOPO</a> ·
-  <a href="#a-new-category">Category</a> ·
-  <a href="#what-franklin-can-execute">What&nbsp;it&nbsp;does</a> ·
+  <a href="#what-franklin-can-do">What&nbsp;it&nbsp;does</a> ·
+  <a href="#safety-and-security">Safety</a> ·
   <a href="#smart-router">Smart&nbsp;Router</a> ·
+  <a href="#yopo">YOPO</a> ·
   <a href="#the-comparison">Comparison</a> ·
+  <a href="#run-it-anywhere">Desktop,&nbsp;VS&nbsp;Code,&nbsp;phone</a> ·
   <a href="#how-it-works">Architecture</a> ·
-  <a href="#community">Community</a>
+  <a href="#thank-you-contributors">Contributors</a>
 </p>
 
 </div>
@@ -89,7 +89,20 @@ Either route unlocks the same thing: **$5** buys you every frontier model and ev
 npx @blockrun/franklin
 ```
 
+### Free tier, for real
+
+Start with **zero dollars**. Franklin defaults to free models that need **no wallet and no API key**: nothing to fund, nothing to sign up for.
+
+```bash
+franklin --model free
+```
+
+Once you fund it, [either way](#two-ways-to-pay), Franklin gets more purchasing power: Opus, Sonnet, GPT, Gemini, Grok, and paid tools like Exa, image, video and music generation, and live market data.
+
 ### Install troubleshooting
+
+<details>
+<summary>EACCES, <code>ERR_REQUIRE_ESM</code> or <code>EBADENGINE</code> on install or first run</summary>
 
 | Symptom | Cause | Fix |
 | ------- | ----- | --- |
@@ -109,47 +122,9 @@ fnm install 22 && fnm use 22
 npm install -g @blockrun/franklin
 ```
 
-### Prefer a GUI? Try Franklin for VS Code
+</details>
 
-[![Franklin for VS Code — Beta is here](assets/franklin-vscode-banner.png)](https://marketplace.visualstudio.com/items?itemName=blockrun.franklin-vscode)
-
-The same agent ships as a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=blockrun.franklin-vscode) — chat panel, model picker, wallet balance, image / video generation — all driven by the wallet you already funded for the CLI.
-
-```
-VS Code → Extensions  (Cmd+Shift+X / Ctrl+Shift+X)
-        → search "Franklin" → Install
-        → click the Franklin icon in the Activity Bar
-```
-
-Free models work immediately. Paid models, image gen, and video gen use your selected payment method: funded API account credit or a USDC wallet. The CLI and the extension share the same `~/.blockrun/` config and session history, so jumping between terminal and VS Code is seamless.
-
-### Franklin Desktop (Beta)
-
-Franklin Desktop brings the real Franklin agent into a native workspace for macOS
-and Windows. It uses the same local wallet, models, tools, and session runtime as
-the CLI, with a visual chat, conversation history, gallery, wallet, tools, skills,
-and CLI panels.
-
-| Platform | Current beta package |
-| -------- | -------------------- |
-| macOS (Apple silicon) | Unsigned `.dmg` test build |
-| Windows (x64) | Unsigned `.exe` test build |
-
-> **Beta distribution:** signed public downloads and automatic updates are not
-> live yet. Maintainers can download the short-lived unsigned installers from
-> [Desktop CI](https://github.com/BlockRunAI/Franklin/actions/workflows/desktop-ci.yml).
-> Public signed builds will appear on the
-> [Franklin releases page](https://github.com/BlockRunAI/Franklin/releases).
-
-Desktop is local-first: it opens in `Documents/Franklin`, keeps session history
-local by default, and asks before an agent accesses files outside the active
-workspace. External files are not blocked; each access requires explicit approval.
-Shell commands also require approval in the current beta.
-
-The stable beta currently runs the Franklin agent. Team Mode and Studio adapters
-for additional agent CLIs are being developed separately and are not included in
-this release. See the [Desktop guide](apps/desktop/README.md) for development and
-packaging instructions.
+The desktop app, the VS Code extension, Telegram, Slack and the payment proxy are under [Run it anywhere](#run-it-anywhere).
 
 ---
 
@@ -243,50 +218,14 @@ Local:     ~$8.0431  (Franklin's own tally, all time, both pay modes — expecte
 ```
 
 The two numbers differ on purpose: Franklin's tally covers both pay modes and estimates
-chat, while BlockRun's is what you were actually billed. For the full per-call history,
-use the [dashboard](https://user.blockrun.ai/dashboard).
+chat, while BlockRun's is what you were actually billed. `franklin usage` joins the two
+row by row: it reads your BlockRun ledger, matches each charge to Franklin's own journal,
+and flags charges Franklin has no record of (`--days N`, `--json`). For the full per-call
+history, use the [dashboard](https://user.blockrun.ai/dashboard).
 
 ---
 
-## YOPO
-
-**You Only Pay Outcome.** This is Franklin Agent's pricing model, and it is the opposite of almost every other AI product you use.
-
-|                         | You pay for...                               | Result                               |
-| ----------------------- | -------------------------------------------- | ------------------------------------ |
-| AI subscription       | Access. Paid whether you use it or not. | $20–200/month, rate-limited.         |
-| Pay-per-call (OpenAI API, etc.) | Every attempt — even failed ones.    | Hidden cost from retries, dead ends. |
-| **Franklin Agent (YOPO)**     | **The outcome.** Each signed micropayment.  | **Provider cost on chat and media, no markup, + $0.001/call.** |
-
-Three consequences fall out of this:
-
-1. **No subscriptions.** Use Franklin for $0.50 one week and $50 the next — you pay for compute actually consumed, nothing more.
-2. **No rate limits.** Subscriptions throttle you when you need AI most. YOPO has no artificial caps — if you have USDC, you have access.
-3. **No overdraft.** The wallet balance IS the hard limit. When it's empty, Franklin stops. No surprise bills, no 3 a.m. rate-limit walls.
-
-Concretely — $1 in USDC buys roughly (input tokens at provider list price, before the $0.001 per-call fee):
-- ~500K Claude Sonnet 5.5 tokens
-- ~750K DeepSeek V4 Pro tokens
-- ~3.3M Gemini 3.5 Flash-Lite tokens
-- Unlimited use of the free tier — no wallet needed
-
----
-
-## A new category
-
-> **Economic Agent**
->
-> Software that can hold a wallet, price its own actions, spend toward an outcome, and stop at a hard budget cap.
-
-Most AI products fit into one of three buckets: they answer questions, write code, or automate a fixed workflow. None of them can spend money.
-
-Franklin can. It combines **purchasing power** (it pays for models, tools, and APIs), **budget awareness** (cost is part of the loop, not an afterthought), **cross-vertical execution** (trading, research, content, operations), and **hard stopping conditions** (wallet balance is a real constraint, not a suggestion).
-
-That is why Franklin is an economic agent, not just a task agent.
-
----
-
-## What Franklin can execute
+## What Franklin can do
 
 Franklin is **chat-first**. You do not wire a DAG, configure six API keys, or commit to one model vendor. You state an outcome. Franklin decides what to read, search, fetch, call, and pay for.
 
@@ -338,7 +277,7 @@ Every trade journals itself: thesis on open, P&L on close, written to a **wallet
 
 `franklin serve` + `franklin panel` → the **Agents** tab: dispatch one agent per strategy or market, watch them stream live, reply to any of them, and approve their trade plans and permission requests — all from one browser page. Sessions started in a terminal show up too.
 
-### 🎨 Image generation
+### 🎨 Images, video and music
 
 ```text
 > generate a logo for my AI startup — minimalist, dark background
@@ -347,11 +286,15 @@ Every trade journals itself: thesis on open, P&L on close, written to a **wallet
   Saved: generated-logo-1713052800.png (1024x1024)
 ```
 
-Generates images via DALL-E / GPT Image directly from the CLI. Paid from your selected BlockRun API account or wallet — no OpenAI API key needed.
+- **ImageGen**: GPT Image 1 and 2, Nano Banana and Nano Banana Pro. Text to image, image to image, masked edits, and fusing several references.
+- **VideoGen**: Grok Imagine Video, Seedance 1.5 Pro through 2.5, and Sora 2.
+- **MusicGen**: MiniMax Music, Google Lyria 3.5 and Lyria 3 Clip, 5 to 240 seconds.
 
-### 📱 Remote control via Telegram
+Each generation is paid from your wallet or API account. No OpenAI, Google or ByteDance key needed.
 
-Run `franklin telegram` on an always-on machine (set `TELEGRAM_BOT_TOKEN` + `TELEGRAM_OWNER_ID`) and drive Franklin from your phone. Owner-locked, session-resumable across restarts, slash commands (`/new`, `/balance`, `/status`). Trading, research, content — all reachable from a Telegram chat.
+### 📱 Remote control from your phone
+
+Run `franklin telegram` or `franklin slack` on an always-on machine and drive Franklin from a chat. Same wallet, same tools, same approvals. See [Telegram and Slack](#telegram-and-slack).
 
 ### 🔎 Research, analysis, anything with a budget
 
@@ -385,49 +328,84 @@ Every tool call is itemized. Every token is priced. When the wallet hits zero, F
 
 ---
 
+## Safety and security
+
+Franklin holds money, so the defaults assume a model can be steered by what it reads — a fetched page, a search result, an MCP response.
+
+- **Money moves only on your approval.** Trades need a trade plan you approve, in every permission mode. `--max-spend` sets a spending ceiling, and [lifecycle hooks](docs/examples/hooks/) can veto any paid action before it runs.
+- **The wallet key never reaches the model.** File, search and browser tools refuse the key store and the machine's own credential stores (`~/.ssh`, `~/.aws`, cloud and Solana CLI keys). The exact key values are also scrubbed from every tool result.
+- **Network calls stay public.** Model-driven requests (web fetch, webhooks, the browser) refuse loopback, private and cloud-metadata addresses, and re-check every redirect.
+- **The local panel answers only you.** It listens on loopback, checks the `Host` header, and its wallet and spend routes require a token that only the page it serves knows. The browser is opened through an owner-only file, so that token never appears on a command line.
+- **`franklin serve` answers only token holders.** Every socket must carry a per-start token, kept in the owner-only `~/.blockrun/serve-url` that `franklin panel` reads. An approval prompt can be answered only by the connection it was sent to.
+
+Found a vulnerability? Please report it privately — see [SECURITY.md](SECURITY.md).
+
+---
+
 ## Smart Router
 
-**<!-- br:models.chatVisible -->93<!-- /br:models.chatVisible --> models. One decision. Zero guesswork.**
+**<!-- br:models.chatVisible -->93<!-- /br:models.chatVisible --> models. You do not have to pick one.**
 
-You don't pick models. Franklin picks for you.
+Leave the model on **Auto** and Franklin picks per request. It sorts the request into a tier (SIMPLE, MEDIUM, COMPLEX or REASONING), drops every model that cannot do the job (tools, vision, context length), and takes the best quality for the price among the rest. Routine work lands on fast, cheap models; hard reasoning lands on frontier models such as Claude Opus 5.5. Routing runs locally, with no extra network call and no extra charge.
 
-The Smart Router classifies every request — trading, research, reasoning, creative — and selects the model with the best quality-to-cost ratio. Trained on **2M+ real requests** from the BlockRun gateway, continuously updated.
+| Profile | What it does |
+|---------|--------------|
+| `auto` | Default. Picks per request by capability and price |
+| `free` | Free models only. Works with an empty wallet |
 
-```text
-> summarize this week's stablecoin news in five bullets
+Pin a model any time with `/model <name>`; `/auto` hands the choice back to the router. If a provider is down, Franklin falls back to another model that can do the same job.
 
-  RESEARCH deepseek-v4-pro  ·  9.6K in / 0.8K out
-
-> what's the BTC outlook for the week?
-
-  TRADING claude-opus-5  ·  8.2K in / 1.8K out
-
-> is this funding-rate arbitrage actually risk-free? walk through the cases
-
-  REASONING claude-opus-5  ·  15.1K in / 3.4K out
-```
-
-Every response shows which model was chosen, why, and how much you saved vs. always using the most expensive option.
-
-**Four profiles:**
-
-| Profile | Strategy | Use case |
-|---------|----------|----------|
-| `auto` | Best quality-to-cost ratio | Default — smart spend |
-| `eco` | Cheapest model with decent quality | Budget-conscious |
-| `premium` | Highest quality regardless of cost | Mission-critical |
-| `free` | Free models only | Zero wallet balance |
-
-**Per-session breakdown** — run `/cost` to see exactly where your USDC went:
+**Per-session breakdown.** `/cost` shows where the money went, by model and tier:
 
 ```text
-Session Cost: $0.0847 (23 requests)
-  gemini-3.5-flash-lite  $0.0012   14 req   CHAT
-  deepseek-v4-pro        $0.0201    6 req   RESEARCH
-  claude-opus-5          $0.0634    3 req   TRADING
+Session Cost
+  Requests: 23
+  Cost:     $0.0847 USDC
+  Saved:    $0.41 vs Opus tier
+
+  By model:
+    gemini-3.5-flash-lite        $0.0012    14 req  SIMPLE
+    deepseek-v4-pro              $0.0201     6 req  MEDIUM
+    claude-opus-5.5              $0.0634     3 req  COMPLEX
 ```
 
-The router also learns from **your** usage. If you keep retrying a model for research tasks, Franklin adapts and picks a better one next time. Your router gets smarter the more you use it.
+---
+
+## YOPO
+
+**You Only Pay Outcome.** This is Franklin Agent's pricing model, and it is the opposite of almost every other AI product you use.
+
+|                         | You pay for...                               | Result                               |
+| ----------------------- | -------------------------------------------- | ------------------------------------ |
+| AI subscription       | Access. Paid whether you use it or not. | $20–200/month, rate-limited.         |
+| Pay-per-call (OpenAI API, etc.) | Every attempt — even failed ones.    | Hidden cost from retries, dead ends. |
+| **Franklin Agent (YOPO)**     | **The outcome.** Each signed micropayment.  | **Provider cost on chat and media, no markup, + $0.001/call.** |
+
+Three consequences fall out of this:
+
+1. **No subscriptions.** Use Franklin for $0.50 one week and $50 the next — you pay for compute actually consumed, nothing more.
+2. **No rate limits.** Subscriptions throttle you when you need AI most. YOPO has no artificial caps — if you have USDC, you have access.
+3. **No overdraft.** The wallet balance IS the hard limit. When it's empty, Franklin stops. No surprise bills, no 3 a.m. rate-limit walls.
+
+Concretely — $1 in USDC buys roughly (input tokens at provider list price, before the $0.001 per-call fee):
+- ~500K Claude Sonnet 5.5 tokens
+- ~750K DeepSeek V4 Pro tokens
+- ~3.3M Gemini 3.5 Flash-Lite tokens
+- Unlimited use of the free tier — no wallet needed
+
+---
+
+## A new category
+
+> **Economic Agent**
+>
+> Software that can hold a wallet, price its own actions, spend toward an outcome, and stop at a hard budget cap.
+
+Most AI products fit into one of three buckets: they answer questions, write code, or automate a fixed workflow. None of them can spend money.
+
+Franklin can. It combines **purchasing power** (it pays for models, tools, and APIs), **budget awareness** (cost is part of the loop, not an afterthought), **cross-vertical execution** (trading, research, content, operations), and **hard stopping conditions** (wallet balance is a real constraint, not a suggestion).
+
+That is why Franklin is an economic agent, not just a task agent.
 
 ---
 
@@ -446,7 +424,7 @@ You don't subscribe to electricity, you pay for what you use. Franklin brings th
 
 ### 🧠 &nbsp;Multi-model is the future
 
-No single model is best at everything. Opus reasons deeper, Gemini handles longer context, DeepSeek costs 20x less for simple tasks. The Smart Router routes every request to the optimal model in <1ms — <!-- br:savings.autoVsBaselinePct -->84<!-- /br:savings.autoVsBaselinePct -->% cheaper than pinning Claude Opus 5 for every request.
+No single model is best at everything. Opus reasons deeper, Gemini handles longer context, DeepSeek costs 20x less for simple tasks. Auto routes each request to the cheapest model that can do it well, <!-- br:savings.autoVsBaselinePct -->84<!-- /br:savings.autoVsBaselinePct -->% cheaper than pinning Claude Opus 5 for every request.
 
 </td>
 <td width="33%" valign="top">
@@ -486,46 +464,43 @@ No email. No phone. No KYC. Your Solana, Base or Arc address is your account —
 <td width="50%" valign="top">
 
 **💼 Wallet-native economic execution**
-Franklin can decide what is worth paying for, route the call, sign the micropayment, and keep going until the goal is done or the budget is exhausted.
+Franklin decides what is worth paying for, routes the call, signs the micropayment, and keeps going until the goal is done or the budget runs out.
 
-**📈 Trading signals**
-Ask "what's BTC looking like?" — Franklin fetches live price data, computes RSI/MACD/Bollinger/volatility, and synthesizes a signal.
+**📈 Trading and DeFi**
+Signals with RSI, MACD, Bollinger and volatility; portfolio and risk; trade plans you approve; Jupiter and 0x swaps; Polymarket; DeFiLlama data.
 
-**🎨 AI image generation**
-Ask "generate a logo" — Franklin calls DALL-E / GPT Image, saves the result locally, paid from your wallet.
+**🎨 Images, video and music**
+GPT Image, Nano Banana, Grok Imagine, Seedance, Sora 2, MiniMax Music and Google Lyria, paid per generation.
 
-**🧠 <!-- br:models.chatVisible -->93<!-- /br:models.chatVisible --> models via one wallet**
-Anthropic, OpenAI, Google, xAI, DeepSeek, GLM, Kimi, Minimax, plus a free tier. One wallet, one interface, automatic fallback.
+**🧠 <!-- br:models.chatVisible -->93<!-- /br:models.chatVisible --> models, one wallet**
+Anthropic, OpenAI, Google, xAI, DeepSeek, GLM, Kimi, MiniMax, Mistral and Qwen, plus a free tier. One wallet, one interface, automatic fallback.
 
 **💳 x402 micropayments (YOPO)**
-HTTP 402 native. Every paid action is a signed USDC micropayment — an EIP-712 authorization on Base and Arc, a signed SPL transfer on Solana. Non-custodial: your keys never leave your machine. YOPO: you pay only for outcomes.
+HTTP 402 native. Every paid action is a signed USDC micropayment: an EIP-712 authorization on Base and Arc, a signed SPL transfer on Solana. Non-custodial: your keys never leave your machine.
 
-**🧠 Learned model router**
-Trained on 2M+ real requests. Classifies your task and picks the best model from <!-- br:models.chatVisible -->93<!-- /br:models.chatVisible --> LLMs. Four profiles (auto/eco/premium/free). Adapts to your usage over time.
+**🧭 Smart Router**
+Auto picks a model per request by capability and price. Pin any model with `/model`.
 
 </td>
 <td width="50%" valign="top">
 
-**🛠 60+ built-in tools**
-Trading and DeFi (signals, portfolio, trade plans, Jupiter and 0x swaps, Polymarket, DeFiLlama), research (Exa, web search and fetch, X search, on-chain and market data), media (image, video, music), autonomy (goals, scheduler, monitors, sub-agents, mixture of agents), phone and voice calls, cloud sandboxes, and general files and shell.
+**🛠 70+ built-in tools**
+Trading and DeFi, research (Exa, web search and fetch, X search, on-chain and market data), media, autonomy (goals, scheduler, monitors, sub-agents, mixture of agents), phone and voice calls, GPU sandboxes on Modal for up to 24 hours, and general files and shell.
 
 **💾 Persistent sessions**
-Every turn is streamed to disk with metadata. Resume any session by ID. Survives crashes, reboots, and compaction.
+Every turn is streamed to disk. `franklin --continue` picks up the last session with its full history; `franklin --resume <id>` restores any other.
 
 **🔍 Full-text session search**
-`franklin search "payment loop"` from the CLI, or `/session-search "payment loop"` in chat.
+`franklin search "payment loop"` from the CLI, or `/session-search payment loop` in chat.
 
-**📊 Cost insights**
-`franklin insights` shows spend breakdowns, trends, and projections. Never wonder where the USDC went.
+**📊 Spend you can check**
+`franklin stats` and `franklin insights` for trends and projections; `franklin usage` reconciles your BlockRun ledger against Franklin's own journal.
 
-**⚡ Anthropic prompt caching**
-Multi-turn Sonnet/Opus sessions use ephemeral cache breakpoints to reduce input spend on long conversations.
+**🖥 A terminal UI that scrolls**
+The chat lives in its own viewport: wheel, PgUp and PgDn scroll history while the input stays put, and long approvals and trade plans scroll inside their dialog. `FRANKLIN_MOUSE=0` turns mouse capture off.
 
-**🔒 Guarded by default**
-Trades need your approved plan, the wallet key never reaches the model, and every network call the agent makes is checked. See [Safety and security](#safety-and-security).
-
-**🔌 Plugin SDK + MCP**
-Core is workflow-agnostic. Add new verticals without touching the loop. Discover external tools automatically through MCP.
+**🔌 Plugin SDK, skills and MCP**
+Add verticals without touching the loop, install skills, and discover external tools through MCP, including large servers that page their tool lists.
 
 </td>
 </tr>
@@ -537,45 +512,105 @@ Core is workflow-agnostic. Add new verticals without touching the loop. Discover
 
 | Command                          | What it does                                         |
 | -------------------------------- | ---------------------------------------------------- |
-| `/model [name]`                  | Interactive model picker, or switch directly         |
+| `/model [name]` / `/auto`        | Model picker or direct switch / back to Auto routing |
+| `/wallet` / `/cost`              | Wallet and balance / session cost by model and tier  |
 | `/goal <objective>`              | Work an objective across turns, verified at the end  |
 | `/loop <interval> <prompt>`      | Run a prompt on a schedule (`/loop list`, `cancel`)  |
+| `/tasks`                         | Current tasks and their status                       |
 | `/market`                        | Browse and hire paid skills from the marketplace     |
 | `/moa`                           | Ask several models the same question, compare        |
 | `/plan` / `/execute`             | Read-only planning mode / execution mode             |
 | `/ultrathink <q>`                | Deep reasoning mode for hard problems                |
 | `/remember` / `/flush` / `/dream`| Save a note / capture learnings / consolidate memory |
-| `/compact`                       | Structured context compression                       |
+| `/compact` / `/retry`            | Compress context / retry the last prompt             |
 | `/session-search <q>`            | Search past sessions                                 |
-| `/history` / `/resume [id]`      | Inspect or restore conversation state                |
-| `/cost` / `/wallet`              | Session cost, wallet address, and balance            |
-| `/insights [--days N]`           | Rich usage analytics                                 |
+| `/sessions` / `/resume [id]`     | List or restore sessions                             |
+| `/insights [--days N]`           | Usage analytics                                      |
+| `/mcp` / `/doctor`               | MCP servers and tools / health check                 |
 | `/help`                          | Full command list                                    |
 
-`/model` takes a shortcut or any full gateway id. The newest models have
-explicit version shortcuts: `opus-5.5`, `sonnet-5.5`, `fable-5.1`,
-`gpt-6-astra`, `gpt-6-sol`, `gpt-6.2-sol`, `gpt-6-luna`, `gpt-5.1`, `grok-4.7`
-and `grok-4.6` (e.g. `/model gpt-6.2-sol` or `/model anthropic/claude-opus-5.5`).
-Bare `opus` and `claude` follow Opus 5.5, `sonnet` follows Sonnet 5.5,
-`grok` follows Grok 4.7, `gpt` follows GPT-6.2 Sol and `kimi` follows
-Kimi K3.1 Pro.
-Shortcuts for retired models name the model the gateway now serves in their
-place: `o3` / `o4-mini` / `o1` resolve to GPT-5.4 Mini, `mini` to GPT-5.6 Luna,
-`gemini-2.5-flash` to Gemini 3.5 Flash-Lite and `gemini-2.5` to Gemini 3.8 Flash.
+`/model` takes a shortcut or any full gateway id (e.g. `/model gpt-6.2-sol` or
+`/model anthropic/claude-opus-5.5`).
+
+- **Latest:** `opus` and `claude` follow Opus 5.5, `sonnet` Sonnet 5.5, `gpt` GPT-6.2 Sol, `grok` Grok 4.7, `gemini` Gemini 3.1 Pro, `flash` Gemini 3.8 Flash, `argon` Gemini 4 Argon, `glm` GLM-5.3, `deepseek` DeepSeek V4.1 Flash, `kimi` Kimi K3.1 Pro, `mistral` Mistral Large 4. `fable` stays on Fable 5 (Fable 5.2 is served on Base only).
+- **Pinned versions:** `opus-5.5`, `sonnet-5.5`, `fable-5.1`, `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-astra`, `gpt-6-luna`, `gpt-5.1`, `grok-4.7`, `grok-4.6`.
+- **Retired models** resolve to what the gateway serves in their place: `o3` / `o4-mini` / `o1` to GPT-5.4 Mini, `mini` to GPT-5.6 Luna, `gemini-2.5-flash` to Gemini 3.5 Flash-Lite and `gemini-2.5` to Gemini 3.8 Flash.
+
+`franklin models` lists every model with its price.
 
 ---
 
-## Safety and security
+## Run it anywhere
 
-Franklin holds money, so the defaults assume a model can be steered by what it reads — a fetched page, a search result, an MCP response.
+### Franklin Desktop (Beta)
 
-- **Money moves only on your approval.** Trades need a trade plan you approve, in every permission mode. `--max-spend` sets a spending ceiling, and [lifecycle hooks](docs/examples/hooks/) can veto any paid action before it runs.
-- **The wallet key never reaches the model.** File, search and browser tools refuse the key store and the machine's own credential stores (`~/.ssh`, `~/.aws`, cloud and Solana CLI keys). The exact key values are also scrubbed from every tool result.
-- **Network calls stay public.** Model-driven requests (web fetch, webhooks, the browser) refuse loopback, private and cloud-metadata addresses, and re-check every redirect.
-- **The local panel answers only you.** It listens on loopback, checks the `Host` header, and its wallet and spend routes require a token that only the page it serves knows. The browser is opened through an owner-only file, so that token never appears on a command line.
-- **`franklin serve` answers only token holders.** Every socket must carry a per-start token, kept in the owner-only `~/.blockrun/serve-url` that `franklin panel` reads. An approval prompt can be answered only by the connection it was sent to.
+Franklin Desktop brings the real Franklin agent into a native workspace for macOS
+and Windows. It uses the same local wallet, models, tools, and session runtime as
+the CLI, with a visual chat, conversation history, gallery, wallet, tools, skills,
+and CLI panels.
 
-Found a vulnerability? Please report it privately — see [SECURITY.md](SECURITY.md).
+| Platform | Current beta package |
+| -------- | -------------------- |
+| macOS (Apple silicon) | Unsigned `.dmg` test build |
+| Windows (x64) | Unsigned `.exe` test build |
+
+> **Beta distribution:** signed public downloads and automatic updates are not
+> live yet. Maintainers can download the short-lived unsigned installers from
+> [Desktop CI](https://github.com/BlockRunAI/Franklin/actions/workflows/desktop-ci.yml).
+> Public signed builds will appear on the
+> [Franklin releases page](https://github.com/BlockRunAI/Franklin/releases).
+
+Desktop is local-first: it opens in `Documents/Franklin`, keeps session history
+local by default, and asks before an agent accesses files outside the active
+workspace. External files are not blocked; each access requires explicit approval.
+Shell commands also require approval in the current beta.
+
+The stable beta currently runs the Franklin agent. Team Mode and Studio adapters
+for additional agent CLIs are being developed separately and are not included in
+this release. See the [Desktop guide](apps/desktop/README.md) for development and
+packaging instructions.
+
+### Franklin for VS Code
+
+[![Franklin for VS Code — Beta is here](assets/franklin-vscode-banner.png)](https://marketplace.visualstudio.com/items?itemName=blockrun.franklin-vscode)
+
+The same agent ships as a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=blockrun.franklin-vscode) — chat panel, model picker, wallet balance, image / video generation — all driven by the wallet you already funded for the CLI.
+
+```
+VS Code → Extensions  (Cmd+Shift+X / Ctrl+Shift+X)
+        → search "Franklin" → Install
+        → click the Franklin icon in the Activity Bar
+```
+
+Free models work immediately. Paid models, image gen, and video gen use your selected payment method: funded API account credit or a USDC wallet. The CLI and the extension share the same `~/.blockrun/` config and session history, so jumping between terminal and VS Code is seamless.
+
+### Telegram and Slack
+
+Drive Franklin from your phone with a bot token. Both bots only answer the users you allow.
+
+```bash
+export TELEGRAM_BOT_TOKEN=<from @BotFather>
+export TELEGRAM_OWNER_ID=<your numeric Telegram user id>
+franklin telegram                # owner-locked; TELEGRAM_ALLOWED_USERS adds more
+
+export SLACK_BOT_TOKEN=xoxb-...  SLACK_APP_TOKEN=xapp-...
+export SLACK_ALLOWED_USERS=<your Slack user id>
+franklin slack                   # Socket Mode, no public endpoint
+```
+
+Sessions resume across restarts. On Telegram, `/new`, `/balance`, `/status`, `/tools` and `/help` are handled by the bot; everything else goes to the agent, and long replies stream in at paragraph breaks.
+
+### Proxy mode
+
+`franklin proxy` lets Anthropic-compatible CLI agents pay through your Franklin wallet or API key. It listens on 127.0.0.1 and only accepts requests that carry its token:
+
+```bash
+franklin proxy                   # 127.0.0.1:8402, with model fallback
+export ANTHROPIC_BASE_URL=http://127.0.0.1:8402/api
+export ANTHROPIC_AUTH_TOKEN=$(cat ~/.blockrun/proxy-token)
+```
+
+`franklin init` writes those settings to `~/.claude/settings.json` and, on macOS, starts the proxy at login; `franklin uninit` removes both.
 
 ---
 
@@ -586,14 +621,14 @@ Found a vulnerability? Please report it privately — see [SECURITY.md](SECURITY
 │  Franklin Runtime                                            │
 │  Intent → Smart Router → Tool Use → Spend Control → Result   │
 ├──────────────────────────────────────────────────────────────┤
-│  Learned Router                                              │
-│  2M+ requests · <!-- br:models.chatVisible@live -->93<!-- /br:models.chatVisible@live --> models · category detection · Elo scores │
+│  Smart Router                                                │
+│  <!-- br:models.chatVisible@live -->93<!-- /br:models.chatVisible@live --> models · tiers · capability filter · price/quality       │
 ├──────────────────────────────────────────────────────────────┤
 │  Agent Loop                                                  │
-│  60+ tools · Sessions · Compaction · Pricing · Plugin SDK    │
+│  70+ tools · Sessions · Compaction · Pricing · Plugin SDK    │
 ├──────────────────────────────────────────────────────────────┤
 │  BlockRun Gateway                                            │
-│  <!-- br:models.chatVisible@live -->93<!-- /br:models.chatVisible@live --> LLMs · CoinGecko · Search · Image APIs · paid services  │
+│  <!-- br:models.chatVisible@live -->93<!-- /br:models.chatVisible@live --> LLMs · market data · search · media · paid services      │
 ├──────────────────────────────────────────────────────────────┤
 │  x402 Micropayment Protocol                                  │
 │  HTTP 402 · USDC on Solana, Base & Arc · signed payloads     │
@@ -614,71 +649,46 @@ The loop is simple:
 
 That economic loop is the product.
 
----
-
-## Project layout
+### Project layout
 
 ```text
 src/
 ├── index.ts           CLI entry (franklin)
-├── banner.ts          Ben Franklin portrait + FRANKLIN gradient text
-├── agent/             Agent loop, LLM client, compaction, commands
-├── tools/             60+ built-in tools (trading, DeFi, research, media,
+├── agent/             Agent loop, LLM client, compaction, slash commands
+├── tools/             70+ built-in tools (trading, DeFi, research, media,
 │                      phone, sandboxes, files and shell)
-├── trading/           Market data (CoinGecko) + technical indicators
+├── router/            Smart Router (tiers, capability filter, pricing)
+├── payments/          Pay modes, API-key gateway, usage ledger
+├── wallet/            Wallet management (Base/Arc + Solana) and reservations
+├── onramp/            Card purchase of USDC (Coinbase Onramp)
+├── trading/           Market data + technical indicators
+├── market/            Skill marketplace (/market)
 ├── goal/              /goal objectives + adversarial verification
 ├── hooks/             Lifecycle hooks (PreSpend and friends)
 ├── scheduler/         Durable /loop scheduler
+├── monitors/          Live feeds delivered at turn boundaries
+├── tasks/             Detached background tasks
 ├── memory/            Wallet-keyed memory and trading journal
+├── learnings/         Goal-outcome lessons carried into later goals
+├── brain/             Cross-session entity knowledge graph
+├── content/           Content library with budget-bound media generation
+├── phone/             Phone and voice calls
+├── social/            X search, posting and browser automation
+├── skills/            Skill loading; skills-bundled/ ships the defaults
 ├── panel/             Local dashboard (franklin panel)
 ├── serve/             Agent host for the panel's Agents tab
-├── content/           Content library with budget-bound media generation
-├── brain/             Cross-session entity knowledge graph
-├── channel/           Non-CLI ingress drivers (Telegram today)
-├── events/            Internal event bus
+├── channel/           Telegram and Slack ingress
+├── proxy/             Payment proxy for Anthropic-compatible CLI agents
 ├── plugin-sdk/        Public plugin contract (Workflow/Plugin/Channel)
 ├── plugins/           Plugin registry + runner (plugin-agnostic)
-├── session/           Persistent sessions + search + channel tags
+├── session/           Persistent sessions + search
 ├── stats/             Usage tracking + insights engine
+├── audit/             Approval and decision audit log
+├── telemetry/         Opt-in local telemetry
 ├── ui/                Ink-based terminal UI
-├── proxy/             Payment proxy for external tools
-├── router/            Learned model router (<!-- br:models.chatVisible@live -->93<!-- /br:models.chatVisible@live --> models, Elo scoring)
-├── wallet/            Wallet management (Base/Arc + Solana)
 ├── mcp/               MCP server auto-discovery
 └── commands/          CLI subcommands
 ```
-
----
-
-## Free tier, for real
-
-Start with **zero dollars**. Franklin defaults to free models that need **no wallet and no API key** — nothing to fund, nothing to sign up for.
-
-```bash
-franklin --model free
-```
-
-Once you fund it — [either way](#two-ways-to-pay) — Franklin gets more purchasing power: Sonnet, Opus, GPT, Gemini, Grok, and paid tools like Exa, image generation, and live market data.
-
----
-
-## Remote control via Telegram
-
-Drive Franklin from anywhere with a bot token:
-
-```bash
-export TELEGRAM_BOT_TOKEN=<from @BotFather>
-export TELEGRAM_OWNER_ID=<your numeric Telegram user id>
-franklin telegram                # start the bot (owner-locked)
-```
-
-Session state resumes across process restarts (tagged by owner id).
-Slash commands `/new`, `/balance`, `/status`, `/help` handled locally
-by the bot layer; everything else forwards to the agent. Progressive
-streaming flushes partial answers at paragraph boundaries so long
-replies don't wait for turn-end.
-
-Same wallet. Same tools. From your phone.
 
 ---
 
@@ -686,20 +696,22 @@ Same wallet. Same tools. From your phone.
 
 Full BlockRun docs: **https://blockrun.ai/docs**
 
-- [Agent developer guide](https://blockrun.ai/docs/getting-started/agent-developers) — building agents on BlockRun
-- [Models, SDKs & APIs](https://blockrun.ai/docs) — the full gateway reference
-- [Plugin SDK guide](docs/plugin-sdk.md) — build your own workflow vertical
-- [Changelog](CHANGELOG.md) — every release explained
-- [Roadmap](docs/ROADMAP.md) — what's coming next
-- [Proxy mode](docs/) — use Franklin as a payment proxy for Anthropic-compatible CLI agents
+- [Agent developer guide](https://blockrun.ai/docs/getting-started/agent-developers): building agents on BlockRun
+- [Models, SDKs & APIs](https://blockrun.ai/docs): the full gateway reference
+- [Lifecycle hooks](docs/examples/hooks/): spend caps, token blacklists, spend ledgers
+- [Example tasks](docs/examples/): research, a daily trading review, a content piece
+- [Plugin SDK guide](docs/plugin-sdk.md): build your own workflow vertical
+- [Desktop guide](apps/desktop/README.md): status, security model, development
+- [Changelog](CHANGELOG.md): every release explained
+- Essays: [why AI agents need a wallet](docs/why-ai-agents-need-a-wallet.md), [anatomy of an economic agent](docs/anatomy-of-an-economic-agent.md), [I gave Franklin $100](docs/i-gave-franklin-100-dollars.md)
 
 ---
 
 ## Community
 
-- [Telegram](https://t.me/blockrunAI) — realtime help, bug reports, feature requests
-- [@BlockRunAI](https://x.com/BlockRunAI) — release notes, demos
-- [Issues](https://github.com/BlockRunAI/Franklin/issues) — bugs and feature requests
+- [Telegram](https://t.me/blockrunAI): realtime help, bug reports, feature requests
+- [@BlockRunAI](https://x.com/BlockRunAI): release notes, demos
+- [Issues](https://github.com/BlockRunAI/Franklin/issues): bugs and feature requests
 
 ---
 
@@ -707,21 +719,16 @@ Full BlockRun docs: **https://blockrun.ai/docs**
 
 ```bash
 git clone https://github.com/BlockRunAI/Franklin.git
-cd franklin
+cd Franklin
 npm install
 npm run build
-npm test              # deterministic local tests — no API calls
-npm run test:e2e      # live e2e tests — free smoke works unfunded; paid tools need network + funded wallet
+npm test                 # deterministic local tests, no API calls
+npm run test:e2e         # live e2e; free smoke works unfunded, paid tools need a funded wallet
 npm run test:free-models # live matrix across the current free models
 node dist/index.js --help
 ```
 
-### Desktop app
-
-The stable Franklin Desktop shell lives in [`apps/desktop`](apps/desktop). It uses
-the Franklin runtime built by this monorepo, so CLI and Desktop changes are
-versioned and tested together. See the [Desktop guide](apps/desktop/README.md) for
-the product status, security model, and complete development workflow.
+The Desktop app lives in [`apps/desktop`](apps/desktop) and is built from the same runtime, so CLI and Desktop changes are versioned and tested together:
 
 ```bash
 npm run desktop:dev       # Desktop UI with the local mock agent
@@ -731,19 +738,12 @@ npm run desktop:package:mac
 npm run desktop:package:win
 ```
 
-Packaged builds create a private, per-launch credential for the local Franklin
-service, keep cloud session sync off unless the user explicitly enables it, and
-use `Documents/Franklin` as the default workspace. Files outside that workspace
-remain available after an explicit approval.
-Team Mode is being developed separately and is not part of this stable integration.
+For the live validation order and failure triage, see [docs/live-e2e-checklist.md](docs/live-e2e-checklist.md). Before a meaningful change, open an issue to discuss it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-For the recommended live validation order and failure triage, see [docs/live-e2e-checklist.md](docs/live-e2e-checklist.md).
+### Shared model catalog
 
-**Contributing:** open an issue first to discuss meaningful changes. PRs welcome on bugs, docs, new models in pricing, and new tools.
-
----
-
-## Shared model catalog
+<details>
+<summary>How model metadata, picker policy and prices stay current without a release</summary>
 
 Franklin uses [BlockRun Model Core](https://github.com/BlockRunAI/model-catalog)
 for model metadata, picker policy and price estimates. The runtime dependency
@@ -773,6 +773,10 @@ without catalog network requests. Payment signing and settlement remain in
 Franklin and its payment SDK. Auto routing's candidate policy remains separate
 from the shared catalog.
 
+</details>
+
+---
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
@@ -781,27 +785,36 @@ Apache-2.0. See [LICENSE](LICENSE).
 
 ## Thank you, contributors
 
-Franklin is built in the open, and a good share of what ships comes from people outside the core team: typed Phone & Voice tools, the `/market` command, the model picker catalog, Jupiter precision guards, MCP pagination, the scrollable AskUser dialog, and the bug reports behind the wallet-reservation, prompt-caching and stream-timeout fixes.
+Franklin is built in the open. Everyone below has shipped code or reported something that changed it: typed Phone & Voice tools, the `/market` command, the model picker catalog, Jupiter precision guards, MCP pagination, the scrollable AskUser dialog, exact-fit wallet reservations, and the bug reports behind the wallet-reservation, prompt-caching, stream-timeout and media-context fixes.
+
+**Code**
 
 <p>
-<a href="https://github.com/KillerQueen-Z"><img src="https://github.com/KillerQueen-Z.png?size=96" width="48" height="48" alt="@KillerQueen-Z" title="@KillerQueen-Z"></a>
-<a href="https://github.com/0xCheetah1"><img src="https://github.com/0xCheetah1.png?size=96" width="48" height="48" alt="@0xCheetah1" title="@0xCheetah1"></a>
-<a href="https://github.com/Daisuke134"><img src="https://github.com/Daisuke134.png?size=96" width="48" height="48" alt="@Daisuke134" title="@Daisuke134"></a>
-<a href="https://github.com/samsamtrum"><img src="https://github.com/samsamtrum.png?size=96" width="48" height="48" alt="@samsamtrum" title="@samsamtrum"></a>
-<a href="https://github.com/BeneficialVast1048"><img src="https://github.com/BeneficialVast1048.png?size=96" width="48" height="48" alt="@BeneficialVast1048" title="@BeneficialVast1048"></a>
-<a href="https://github.com/TateLyman"><img src="https://github.com/TateLyman.png?size=96" width="48" height="48" alt="@TateLyman" title="@TateLyman"></a>
-<a href="https://github.com/pcbeingused33"><img src="https://github.com/pcbeingused33.png?size=96" width="48" height="48" alt="@pcbeingused33" title="@pcbeingused33"></a>
-<a href="https://github.com/dhyabi2"><img src="https://github.com/dhyabi2.png?size=96" width="48" height="48" alt="@dhyabi2" title="@dhyabi2"></a>
-<a href="https://github.com/aurumflux20"><img src="https://github.com/aurumflux20.png?size=96" width="48" height="48" alt="@aurumflux20" title="@aurumflux20"></a>
-<a href="https://github.com/GentechLabs"><img src="https://github.com/GentechLabs.png?size=96" width="48" height="48" alt="@GentechLabs" title="@GentechLabs"></a>
-<a href="https://github.com/Zambala108"><img src="https://github.com/Zambala108.png?size=96" width="48" height="48" alt="@Zambala108" title="@Zambala108"></a>
-<a href="https://github.com/jackinehu"><img src="https://github.com/jackinehu.png?size=96" width="48" height="48" alt="@jackinehu" title="@jackinehu"></a>
-<a href="https://github.com/RenatoFloreon"><img src="https://github.com/RenatoFloreon.png?size=96" width="48" height="48" alt="@RenatoFloreon" title="@RenatoFloreon"></a>
+<a href="https://github.com/VickyXAI"><img src="https://github.com/VickyXAI.png?size=96" width="56" height="56" alt="@VickyXAI" title="@VickyXAI"></a>
+<a href="https://github.com/KillerQueen-Z"><img src="https://github.com/KillerQueen-Z.png?size=96" width="56" height="56" alt="@KillerQueen-Z" title="@KillerQueen-Z"></a>
+<a href="https://github.com/0xCheetah1"><img src="https://github.com/0xCheetah1.png?size=96" width="56" height="56" alt="@0xCheetah1" title="@0xCheetah1"></a>
+<a href="https://github.com/pcbeingused33"><img src="https://github.com/pcbeingused33.png?size=96" width="56" height="56" alt="@pcbeingused33" title="@pcbeingused33"></a>
+<a href="https://github.com/Daisuke134"><img src="https://github.com/Daisuke134.png?size=96" width="56" height="56" alt="@Daisuke134" title="@Daisuke134"></a>
+<a href="https://github.com/dhyabi2"><img src="https://github.com/dhyabi2.png?size=96" width="56" height="56" alt="@dhyabi2" title="@dhyabi2"></a>
+<a href="https://github.com/samsamtrum"><img src="https://github.com/samsamtrum.png?size=96" width="56" height="56" alt="@samsamtrum" title="@samsamtrum"></a>
+<a href="https://github.com/BeneficialVast1048"><img src="https://github.com/BeneficialVast1048.png?size=96" width="56" height="56" alt="@BeneficialVast1048" title="@BeneficialVast1048"></a>
+<a href="https://github.com/TateLyman"><img src="https://github.com/TateLyman.png?size=96" width="56" height="56" alt="@TateLyman" title="@TateLyman"></a>
+</p>
+
+**Bug reports and design input**
+
+<p>
+<a href="https://github.com/aurumflux20"><img src="https://github.com/aurumflux20.png?size=96" width="56" height="56" alt="@aurumflux20" title="@aurumflux20"></a>
+<a href="https://github.com/GentechLabs"><img src="https://github.com/GentechLabs.png?size=96" width="56" height="56" alt="@GentechLabs" title="@GentechLabs"></a>
+<a href="https://github.com/Zambala108"><img src="https://github.com/Zambala108.png?size=96" width="56" height="56" alt="@Zambala108" title="@Zambala108"></a>
+<a href="https://github.com/Rosecheng7"><img src="https://github.com/Rosecheng7.png?size=96" width="56" height="56" alt="@Rosecheng7" title="@Rosecheng7"></a>
+<a href="https://github.com/jackinehu"><img src="https://github.com/jackinehu.png?size=96" width="56" height="56" alt="@jackinehu" title="@jackinehu"></a>
+<a href="https://github.com/RenatoFloreon"><img src="https://github.com/RenatoFloreon.png?size=96" width="56" height="56" alt="@RenatoFloreon" title="@RenatoFloreon"></a>
 </p>
 
 And EmberTail, whose payment-safety audits of 3.49.6 and 3.49.7 found the double-payment and payment-guard gaps before users did.
 
-What each person shipped is in [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md). Thank you all. Want to be on this list? PRs are welcome; the local loop is under [Development](#development).
+What each person shipped is in [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md). Thank you all. Want to be on this list? Read [CONTRIBUTING.md](CONTRIBUTING.md) and open a PR.
 
 ---
 
