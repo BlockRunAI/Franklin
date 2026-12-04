@@ -61,6 +61,11 @@ export async function usageCommand(opts: { days?: string; json?: boolean } = {})
     console.log(chalk.dim('  Totals above exclude them — this is a short read, not a quiet period.'));
   }
 
+  if (r.truncated) {
+    console.log(chalk.yellow('\n  The ledger has more rows than this command reads in one run.'));
+    console.log(chalk.dim('  Totals above are partial. Try a shorter --days window.'));
+  }
+
   console.log(chalk.bold('\nAgainst Franklin\'s own journal\n'));
   if (r.matched.length === 0 && r.missingLocally.length === 0) {
     console.log(chalk.dim('  No ledger row could be joined yet. Request ids are recorded from now on,'));
