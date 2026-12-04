@@ -1,5 +1,29 @@
 # Changelog
 
+## Franklin Agent 3.49.37 — Google Lyria music models
+
+The gateways serve two Google Lyria music models from 2026-12-03, next to
+MiniMax. Same endpoint and request shape (#272).
+
+- **Pick Lyria in the Desktop music picker.** `google/lyria-3.5` and
+  `google/lyria-3-clip` follow `minimax/music-2.5+`, which stays first as the
+  default. On an Arc wallet the two Lyria entries are hidden, because
+  arc.blockrun.ai does not serve them yet; a Lyria pick made on another chain
+  falls back to MiniMax there. The account rail keeps them.
+- **MusicGen names all three models.** Its description and `model` parameter
+  list each with its per-track price, length and generation time: MiniMax
+  $0.20 (~3 min), Lyria 3.5 $0.08 (length follows `duration_seconds`
+  roughly), Lyria 3 Clip $0.04 (always 30s); Base adds the $0.001 fee. A
+  prompt the model's content policy refuses gets a 400 and is not charged.
+- **`duration_seconds` is a whole number from 5 to 240**, the gateway's range,
+  and is sent whenever it is given (a falsy value used to be dropped). A value
+  outside the range is refused before any request.
+- **Each model is booked at its own price.** The fallback used to be MiniMax's
+  retired $0.1575 for every model, which booked a Lyria song at $0.1575 in
+  stats and content budgets. It is now per model, and an unknown id falls back
+  to the dearest. The reported length falls back per model too (clip 30s,
+  Lyria 3.5 "length not reported", MiniMax 180s).
+
 ## Franklin Agent 3.49.36 — model catalog 2026.12.01.1; no media markup
 
 Bump @blockrun/model-catalog to 8405f82 (catalog 2026.12.01.1; root and
