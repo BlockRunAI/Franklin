@@ -13,7 +13,19 @@ const transport = vi.hoisted(() => ({
 vi.mock("./use-models", () => ({
   useModels: () => ({ models: transport.models, isLoading: false }),
 }));
-vi.mock("../lib/ws", () => ({ agent: { stream: transport.stream, emit: transport.emit } }));
+// useFranklinChat reads the shared wallet (useWallet), which wires onState /
+// subscribe at first use and requests wallet.info once the socket opens. The
+// socket stays "closed" here, so no wallet loads and every model is offered.
+vi.mock("../lib/ws", () => ({
+  agent: {
+    stream: transport.stream,
+    emit: transport.emit,
+    state: "closed",
+    onState: (fn: (state: "connecting" | "open" | "closed") => void) => { fn("closed"); return () => {}; },
+    subscribe: () => () => {},
+    request: () => new Promise(() => {}),
+  },
+}));
 
 const { CHAT_MODELS, DEFAULT_CHAT_MODEL, useFranklinChat } = await import("./use-franklin-chat");
 type ChatMessage = import("./use-franklin-chat").ChatMessage;
