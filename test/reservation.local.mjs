@@ -115,6 +115,22 @@ test('markAmbiguous is a no-op for free tokens and unknown ids', () => {
   assert.equal(walletReservation.snapshot().ambiguousCount, 0);
 });
 
+test('holds that exactly fill the balance all fit (no float drift in headroom)', async () => {
+  // 0.3 - (0.1 + 0.1) is 0.09999999999999998 in float dollars.
+  walletReservation._resetForTests(fixed(0.30));
+  const holds = [];
+  for (let i = 0; i < 3; i++) holds.push(await walletReservation.hold(0.10));
+  assert.ok(holds.every(Boolean), 'three $0.10 holds fit a $0.30 balance');
+  assert.equal(await walletReservation.hold(0.000001), null, 'one micro-dollar more does not fit');
+  assert.equal(walletReservation.snapshot().totalUsd, 0.3);
+
+  // The header's own example: $0.20 balance, $0.04 calls -> exactly 5 fit.
+  walletReservation._resetForTests(fixed(0.20));
+  let granted = 0;
+  for (let i = 0; i < 6; i++) if (await walletReservation.hold(0.04)) granted++;
+  assert.equal(granted, 5);
+});
+
 // ─── postWithPayment: which failures are ambiguous ────────────────────────
 
 const realFetch = globalThis.fetch;
