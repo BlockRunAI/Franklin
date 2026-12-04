@@ -13,7 +13,8 @@ import type { AgentQuestion } from "../lib/wire";
 import { useCallback, useRef, useState } from "react";
 import { agent } from "../lib/ws";
 import { useModels } from "./use-models";
-import type { AgentSendPayload, AgentStep, ServerMsg } from "../lib/wire";
+import type { AgentSendPayload, AgentStep, ServerMsg, WalletInfo } from "../lib/wire";
+import { useWallet } from "./use-wallet";
 
 export type ChatMode = "chat" | "image" | "video" | "music";
 
@@ -113,6 +114,17 @@ export const MUSIC_MODELS: ChatModel[] = [
   { id: "google/lyria-3-clip", label: "Google Lyria 3 Clip (30s)" },
 ];
 
+// arc.blockrun.ai does not serve Lyria: it answers 400 "Unknown audio model"
+// before quoting (probed 2026-12-03). The account rail (api.blockrun.ai) and
+// the Base and Solana gateways do.
+const ARC_UNSERVED_MUSIC_MODELS: ReadonlySet<string> = new Set(["google/lyria-3.5", "google/lyria-3-clip"]);
+
+/** The music models the active payment rail can serve (MiniMax always first). */
+export function musicModelsFor(wallet: Pick<WalletInfo, "chain" | "payMode"> | null): ChatModel[] {
+  if (wallet?.chain !== "arc" || wallet.payMode === "api-key") return MUSIC_MODELS;
+  return MUSIC_MODELS.filter((m) => !ARC_UNSERVED_MUSIC_MODELS.has(m.id));
+}
+
 export interface ChatActivity {
   queries: string[];
   sources: { title: string; url: string }[];
@@ -164,6 +176,7 @@ export function useFranklinChat(
   recordSpend?: (model: string, usd: number) => void,
 ) {
   const { models: liveModels } = useModels();
+  const { wallet } = useWallet();
 
   const [mode, setMode] = useState<ChatMode>("chat");
   const [chatModel, setChatModel] = useState(DEFAULT_CHAT_MODEL);
@@ -196,8 +209,12 @@ export function useFranklinChat(
       ]
     : CHAT_MODELS;
 
-  const models = mode === "image" ? IMAGE_MODELS : mode === "video" ? VIDEO_MODELS : mode === "music" ? MUSIC_MODELS : chatModels;
-  const model = mode === "image" ? imageModel : mode === "video" ? videoModel : mode === "music" ? musicModel : chatModel;
+  // A Lyria pick made on another chain falls back to the default on Arc.
+  const musicModels = musicModelsFor(wallet);
+  const activeMusicModel = musicModels.some((m) => m.id === musicModel) ? musicModel : musicModels[0].id;
+
+  const models = mode === "image" ? IMAGE_MODELS : mode === "video" ? VIDEO_MODELS : mode === "music" ? musicModels : chatModels;
+  const model = mode === "image" ? imageModel : mode === "video" ? videoModel : mode === "music" ? activeMusicModel : chatModel;
   // Changing the media model resets its size/ratio/resolution to that model's
   // defaults (whitelists differ per model).
   const selectImageModel = useCallback((id: string) => { setImageModel(id); setImageSize(defaultSizeFor(id)); }, []);
@@ -439,7 +456,7 @@ export function useFranklinChat(
         // tool. The picked media model is a TOOL parameter (baked into the
         // instruction), NOT the chat model — so we send no chat-model override
         // and keep the current chat model. The bubble shows the original prompt.
-        const mediaModel = modelOverride ?? (m === "image" ? imageModel : m === "video" ? videoModel : musicModel);
+        const mediaModel = modelOverride ?? (m === "image" ? imageModel : m === "video" ? videoModel : activeMusicModel);
         if (modelOverride) {
           if (m === "image") selectImageModel(modelOverride);
           else if (m === "video") selectVideoModel(modelOverride);
@@ -465,7 +482,7 @@ export function useFranklinChat(
       if (modelOverride) setChatModel(modelOverride);
       runTurn(trimmed, attachment, m, modelId, forceTool, true);
     },
-    [isBusy, mode, imageModel, videoModel, musicModel, chatModel, imageSize, videoRatio, videoResolution, selectImageModel, selectVideoModel, runTurn],
+    [isBusy, mode, imageModel, videoModel, activeMusicModel, chatModel, imageSize, videoRatio, videoResolution, selectImageModel, selectVideoModel, runTurn],
   );
 
   const stop = useCallback(() => {

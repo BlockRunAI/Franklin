@@ -189,7 +189,9 @@ export interface SessionSummary {
 
 export interface WalletInfo {
   address: string;
-  chain: "base" | "solana";
+  /** The CLI's active chain (loadChain): "arc" too, though the desktop's
+   *  switcher only offers Base and Solana. */
+  chain: "base" | "solana" | "arc";
   balanceUsd?: number;
   /**
    * Which credential actually pays. In "api-key" mode the wallet below still
