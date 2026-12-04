@@ -112,17 +112,28 @@ export const MUSIC_MODELS: ChatModel[] = [
   { id: "minimax/music-2.5+", label: "MiniMax Music 2.5+" },
   { id: "google/lyria-3.5", label: "Google Lyria 3.5" },
   { id: "google/lyria-3-clip", label: "Google Lyria 3 Clip (30s)" },
+  { id: "elevenlabs/music-v2.5", label: "ElevenLabs Music v2.5 (per second)" },
 ];
 
 // arc.blockrun.ai does not serve Lyria: it answers 400 "Unknown audio model"
 // before quoting (probed 2026-12-03). The account rail (api.blockrun.ai) and
 // the Base and Solana gateways do.
 const ARC_UNSERVED_MUSIC_MODELS: ReadonlySet<string> = new Set(["google/lyria-3.5", "google/lyria-3-clip"]);
+// ElevenLabs Music v2.5 (2026-12-03) is served by exactly three rails:
+// blockrun.ai (Base), sol.blockrun.ai (Solana) and api.blockrun.ai (account
+// key). Offered there only, never on any other chain (Arc 400s it).
+const ELEVENLABS_MUSIC_MODEL = "elevenlabs/music-v2.5";
+const ELEVENLABS_MUSIC_CHAINS: ReadonlySet<string> = new Set(["base", "solana"]);
 
 /** The music models the active payment rail can serve (MiniMax always first). */
 export function musicModelsFor(wallet: Pick<WalletInfo, "chain" | "payMode"> | null): ChatModel[] {
-  if (wallet?.chain !== "arc" || wallet.payMode === "api-key") return MUSIC_MODELS;
-  return MUSIC_MODELS.filter((m) => !ARC_UNSERVED_MUSIC_MODELS.has(m.id));
+  // Before the wallet has loaded, offer everything: the gateway refuses an
+  // unserved model with a 400 before any payment.
+  if (wallet === null || wallet.payMode === "api-key") return MUSIC_MODELS;
+  return MUSIC_MODELS.filter((m) => {
+    if (m.id === ELEVENLABS_MUSIC_MODEL) return ELEVENLABS_MUSIC_CHAINS.has(wallet.chain);
+    return wallet.chain !== "arc" || !ARC_UNSERVED_MUSIC_MODELS.has(m.id);
+  });
 }
 
 export interface ChatActivity {

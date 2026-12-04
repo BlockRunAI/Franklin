@@ -159,9 +159,27 @@ test('resolveMusicUnitCost prefers the per-track catalog price over the flat PRI
   assert.equal(resolveMusicUnitCost(lyria, 'google/lyria-3.5'), 0.081);
   assert.equal(resolveMusicUnitCost(null, 'google/lyria-3.5'), 0.081, 'cold catalog: the model\'s own fallback');
   assert.equal(resolveMusicUnitCost(null, 'google/lyria-3-clip'), 0.041);
-  // An unknown model with a cold catalog is booked at the dearest known track.
-  assert.equal(resolveMusicUnitCost(null, 'some/new-music'), 0.2);
-  assert.equal(resolveMusicUnitCost(null, 'toString'), 0.2);
+  // An unknown model with a cold catalog is booked at the dearest known track:
+  // ElevenLabs at 240 s ($0.60 + $0.001), above MiniMax's flat $0.20.
+  assert.equal(resolveMusicUnitCost(null, 'some/new-music'), 0.601);
+  assert.equal(resolveMusicUnitCost(null, 'toString'), 0.601);
+  assert.equal(resolveMusicUnitCost(null, 'some/new-music', 5), 0.601, 'whatever length it names');
+  // ElevenLabs Music v2.5 is per SECOND of the requested length: $0.0025/s +
+  // Base's $0.001 (the live unpaid 402 for 60 s is 151000 micro).
+  assert.equal(resolveMusicUnitCost(null, 'elevenlabs/music-v2.5', 60), 0.151);
+  assert.equal(resolveMusicUnitCost(null, 'elevenlabs/music-v2.5', 240), 0.601);
+  assert.equal(resolveMusicUnitCost(null, 'elevenlabs/music-v2.5'), 0.076, 'no length = the gateway default 30 s');
+  // The live catalog row carries no default length; estimateCostUsd's generic
+  // 8 s must not undercount it, so the requested (or 30 s) length is passed.
+  const el = { id: 'elevenlabs/music-v2.5', billing_mode: 'per_second', pricing: { per_second: 0.0025, max_duration_seconds: 240 } };
+  assert.equal(resolveMusicUnitCost(el, 'elevenlabs/music-v2.5', 60), 0.151);
+  assert.equal(resolveMusicUnitCost(el, 'elevenlabs/music-v2.5'), 0.076);
+  assert.equal(resolveMusicUnitCost(el, 'elevenlabs/music-v2.5', 5), 0.0135);
+  // A per-second model this build does not know yet is priced from the catalog
+  // at the requested length (30 s by default), not estimateCostUsd's 8 s.
+  const newPerSecond = { id: 'some/per-second-music', billing_mode: 'per_second', pricing: { per_second: 0.01 } };
+  assert.equal(resolveMusicUnitCost(newPerSecond), 0.301);
+  assert.equal(resolveMusicUnitCost(newPerSecond, 'some/per-second-music', 100), 1.001);
 });
 
 // ── prefetch stock cost is the REAL spend, not a hardcoded $0.001 on a cache hit ──
