@@ -304,7 +304,7 @@ Use the built-in tools so the right host and credential are applied. Never switc
 - \`GET  /v1/images/generations/{id}\` — fetch a generated image by id.
 - \`POST /v1/videos/generations\` — text/image-to-video. Body: \`{ model, prompt, ... }\`. Returns job id; poll with the GET below.
 - \`GET  /v1/videos/generations/{id}\` — poll video job (settles payment when complete).
-- \`POST /v1/audio/generations\` — music. Body: \`{ model, prompt, lyrics?, instrumental?, duration_seconds? }\`. \`model\`: \`minimax/music-2.5+\` (default, ~3 min), \`google/lyria-3.5\` (length follows \`duration_seconds\` roughly) or \`google/lyria-3-clip\` (always 30s).
+- \`POST /v1/audio/generations\` — music. Body: \`{ model, prompt, lyrics?, instrumental?, duration_seconds? }\`. \`model\`: \`minimax/music-2.5+\` (default, ~3 min), \`google/lyria-3.5\` (length follows \`duration_seconds\` roughly), \`google/lyria-3-clip\` (always 30s) or \`elevenlabs/music-v2.5\` (exactly \`duration_seconds\`, default 30, priced per second, no \`lyrics\`).
 
 **Search (POST, billed to ${chargedBy})**
 - \`POST /v1/search\` — Exa-backed web search. Body: \`{ query }\` (1–1000 chars).

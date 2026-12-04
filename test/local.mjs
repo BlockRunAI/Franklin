@@ -6874,13 +6874,14 @@ test('desktop media mode tells the agent to resolve earlier context, not pass te
   assert.match(src, /never invent data/);
 });
 
-// The music picker and the MusicGen tool offer the same three models
-// (2026-12-03: Google Lyria 3.5 and Lyria 3 Clip joined MiniMax, the default).
-test('desktop music picker and MusicGen both offer MiniMax and the two Lyria models', async () => {
+// The music picker and the MusicGen tool offer the same four models
+// (2026-12-03: Google Lyria 3.5, Lyria 3 Clip and ElevenLabs Music v2.5 joined
+// MiniMax, the default).
+test('desktop music picker and MusicGen both offer MiniMax, the two Lyria models and ElevenLabs', async () => {
   const src = readFileSync(new URL('../apps/desktop/src/hooks/use-franklin-chat.ts', import.meta.url), 'utf8');
   const picker = src.slice(src.indexOf('export const MUSIC_MODELS'), src.indexOf('];', src.indexOf('export const MUSIC_MODELS')));
   const ids = [...picker.matchAll(/id: "([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids, ['minimax/music-2.5+', 'google/lyria-3.5', 'google/lyria-3-clip'], 'MiniMax stays first: it is the default');
+  assert.deepEqual(ids, ['minimax/music-2.5+', 'google/lyria-3.5', 'google/lyria-3-clip', 'elevenlabs/music-v2.5'], 'MiniMax stays first: it is the default');
   const { createMusicGenCapability } = await import('../dist/tools/musicgen.js');
   const spec = createMusicGenCapability().spec;
   for (const id of ids) {
@@ -6972,6 +6973,40 @@ test('musicgen: duration_seconds is an integer 5-240, sent when given, refused o
       assert.match(refused.output, /duration_seconds must be a whole number from 5 to 240/);
     }
     assert.equal(posted.length, before, 'a refused duration sends nothing');
+  } finally {
+    globalThis.fetch = originalFetch;
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// ElevenLabs Music v2.5 is billed per second of the REQUESTED duration_seconds,
+// so MusicGen always sends the length it booked (the gateway default 30 when
+// none is given) and reports exactly that length.
+test('musicgen: elevenlabs/music-v2.5 sends the billed length, 30 s when omitted', async () => {
+  const { createMusicGenCapability } = await import('../dist/tools/musicgen.js');
+  const cap = createMusicGenCapability();
+  const tmp = mkdtempSync(join(tmpdir(), 'musicgen-el-'));
+  const originalFetch = globalThis.fetch;
+  const posted = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith('/v1/audio/generations') && init.method === 'POST') {
+      posted.push(JSON.parse(init.body));
+      return Response.json({ model: 'elevenlabs/music-v2.5', data: [{ url: 'https://cdn.test/el.mp3' }] });
+    }
+    if (u === 'https://cdn.test/el.mp3') return new Response(Buffer.from('ID3fake-mp3'), { status: 200 });
+    return new Response('not found', { status: 404 });
+  };
+  const ctx = { workingDir: tmp, onAskUser: undefined, abortSignal: new AbortController().signal };
+  try {
+    const dflt = await cap.execute({ prompt: 'lofi', model: 'elevenlabs/music-v2.5', instrumental: true, output_path: join(tmp, 'a.mp3') }, ctx);
+    assert.ok(!dflt.isError, dflt.output);
+    assert.equal(posted.at(-1).duration_seconds, 30, 'the omitted length is sent as the 30 s it was booked at');
+    assert.match(dflt.output, /30s/);
+    const sixty = await cap.execute({ prompt: 'lofi', model: 'elevenlabs/music-v2.5', duration_seconds: 60, output_path: join(tmp, 'b.mp3') }, ctx);
+    assert.ok(!sixty.isError, sixty.output);
+    assert.equal(posted.at(-1).duration_seconds, 60);
+    assert.match(sixty.output, /60s/);
   } finally {
     globalThis.fetch = originalFetch;
     rmSync(tmp, { recursive: true, force: true });
