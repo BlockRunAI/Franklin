@@ -28,6 +28,7 @@ Issues that were correct, specific, and changed the code.
 | [@GentechLabs](https://github.com/GentechLabs) | #129 — parallel PR for the same bug; the `paidRequestDispatched` tracking in `postWithPayment` follows their approach | Superseded by #138, which adds the bounded grace window |
 | [@KillerQueen-Z](https://github.com/KillerQueen-Z) | #119 — legacy Solana wallet migration must not silently change the active address; plus #5, #10, #12, #51, #52, #65 on gateway tool-call conversion, vision payloads, and image-to-image | #119 tracked as a wallet enhancement; the rest shipped |
 | [@Zambala108](https://github.com/Zambala108) | #73 — five `cache_control` breakpoints on multi-turn tool sessions (HTTP 400); #74 — stream-idle timeout shorter than reasoning-model first-token latency | Both fixed |
+| [@Rosecheng7](https://github.com/Rosecheng7) | #185 — image, video and music prompts lost the earlier context they referred to | Fixed in #193: media prompts now carry the context they refer to |
 | [@jackinehu](https://github.com/jackinehu) | #69 — should autonomous x402 payments have a pre-spend risk hook? | Became the `PreSpend` lifecycle hook |
 | [@RenatoFloreon](https://github.com/RenatoFloreon) | #17 — conversion audit idea | Informed the audit-batch tooling |
 
