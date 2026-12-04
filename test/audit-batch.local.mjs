@@ -180,6 +180,14 @@ test('resolveMusicUnitCost prefers the per-track catalog price over the flat PRI
   const newPerSecond = { id: 'some/per-second-music', billing_mode: 'per_second', pricing: { per_second: 0.01 } };
   assert.equal(resolveMusicUnitCost(newPerSecond), 0.301);
   assert.equal(resolveMusicUnitCost(newPerSecond, 'some/per-second-music', 100), 1.001);
+  // A catalog row that prices an unknown model at $0 (an unrecognised
+  // billing_mode) is not a price: the dearest-track fallback holds.
+  const unpriced = { id: 'some/odd-music', billing_mode: 'per_bar', pricing: { per_bar: 0.5 } };
+  assert.equal(resolveMusicUnitCost(unpriced), 0.601);
+  // The legacy minimax/music-2.5 is remapped to 2.5+ by the gateway and books
+  // 2.5+'s $0.20, not the unknown-id $0.601.
+  assert.equal(resolveMusicUnitCost(null, 'minimax/music-2.5'), 0.2);
+  assert.equal(resolveMusicUnitCost(null, 'minimax/music-2.5', 240), 0.2);
 });
 
 // ── prefetch stock cost is the REAL spend, not a hardcoded $0.001 on a cache hit ──

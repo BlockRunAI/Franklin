@@ -78,6 +78,13 @@ export const DEFAULT_PER_SECOND_MUSIC_DURATION = 30;
 /** Base's per-transaction fee on top of a per-second price, in micro-USD. */
 const MUSIC_TX_FEE_MICRO_USD = 1000;
 
+// The legacy minimax/music-2.5 left the catalog; the gateway remaps it to 2.5+
+// and charges 2.5+'s price, so it is booked as 2.5+, not as an unknown id.
+const MUSIC_ALIASES: Record<string, string> = { 'minimax/music-2.5': 'minimax/music-2.5+' };
+function canonicalMusicModel(modelId: string): string {
+  return Object.hasOwn(MUSIC_ALIASES, modelId) ? MUSIC_ALIASES[modelId] : modelId;
+}
+
 /** Whether `modelId` is billed per second of the requested duration_seconds. */
 export function isPerSecondMusicModel(modelId: string): boolean {
   return Object.hasOwn(PER_SECOND_MICRO_USD, modelId);
@@ -119,18 +126,20 @@ function fallbackMusicPrice(modelId: string, durationSeconds?: number | null): n
  */
 export function resolveMusicUnitCost(
   catalogModel: GatewayModel | null,
-  modelId: string = catalogModel?.id ?? DEFAULT_MODEL,
+  requestedModelId: string = catalogModel?.id ?? DEFAULT_MODEL,
   durationSeconds?: number | null,
 ): number {
+  const modelId = canonicalMusicModel(requestedModelId);
   const seconds = isPerSecondMusicModel(modelId) || catalogModel?.billing_mode === 'per_second'
     ? billedSeconds(durationSeconds)
     : undefined;
   const catalogUsd = catalogModel ? estimateCostUsd(catalogModel, seconds !== undefined ? { duration_seconds: seconds } : {}) : 0;
-  // A model this build has no row for has no fallback of its own: the live
-  // catalog price is the price; only with no catalog is it booked at the
+  // A model this build has no row for has no fallback of its own: a live
+  // catalog price is the price; with no catalog row, or one that prices it at
+  // $0 (an unrecognised billing_mode estimates to 0), it is booked at the
   // dearest track any known model could cost.
   const known = isPerSecondMusicModel(modelId) || Object.hasOwn(PRICE_USD, modelId);
-  if (!known && catalogModel) return catalogUsd;
+  if (!known && catalogUsd > 0) return catalogUsd;
   return Math.max(catalogUsd, fallbackMusicPrice(modelId, durationSeconds));
 }
 
