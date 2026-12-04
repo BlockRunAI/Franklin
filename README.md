@@ -790,26 +790,26 @@ Franklin is built in the open. Everyone below has shipped code or reported somet
 **Code**
 
 <p>
-<a href="https://github.com/VickyXAI"><img src="https://github.com/VickyXAI.png?size=96" width="56" height="56" alt="@VickyXAI" title="@VickyXAI"></a>
-<a href="https://github.com/KillerQueen-Z"><img src="https://github.com/KillerQueen-Z.png?size=96" width="56" height="56" alt="@KillerQueen-Z" title="@KillerQueen-Z"></a>
-<a href="https://github.com/0xCheetah1"><img src="https://github.com/0xCheetah1.png?size=96" width="56" height="56" alt="@0xCheetah1" title="@0xCheetah1"></a>
-<a href="https://github.com/pcbeingused33"><img src="https://github.com/pcbeingused33.png?size=96" width="56" height="56" alt="@pcbeingused33" title="@pcbeingused33"></a>
-<a href="https://github.com/Daisuke134"><img src="https://github.com/Daisuke134.png?size=96" width="56" height="56" alt="@Daisuke134" title="@Daisuke134"></a>
-<a href="https://github.com/dhyabi2"><img src="https://github.com/dhyabi2.png?size=96" width="56" height="56" alt="@dhyabi2" title="@dhyabi2"></a>
-<a href="https://github.com/samsamtrum"><img src="https://github.com/samsamtrum.png?size=96" width="56" height="56" alt="@samsamtrum" title="@samsamtrum"></a>
-<a href="https://github.com/BeneficialVast1048"><img src="https://github.com/BeneficialVast1048.png?size=96" width="56" height="56" alt="@BeneficialVast1048" title="@BeneficialVast1048"></a>
-<a href="https://github.com/TateLyman"><img src="https://github.com/TateLyman.png?size=96" width="56" height="56" alt="@TateLyman" title="@TateLyman"></a>
+<a href="https://github.com/VickyXAI"><img src="https://github.com/VickyXAI.png?size=64" width="32" height="32" alt="@VickyXAI" title="@VickyXAI"></a>
+<a href="https://github.com/KillerQueen-Z"><img src="https://github.com/KillerQueen-Z.png?size=64" width="32" height="32" alt="@KillerQueen-Z" title="@KillerQueen-Z"></a>
+<a href="https://github.com/0xCheetah1"><img src="https://github.com/0xCheetah1.png?size=64" width="32" height="32" alt="@0xCheetah1" title="@0xCheetah1"></a>
+<a href="https://github.com/pcbeingused33"><img src="https://github.com/pcbeingused33.png?size=64" width="32" height="32" alt="@pcbeingused33" title="@pcbeingused33"></a>
+<a href="https://github.com/Daisuke134"><img src="https://github.com/Daisuke134.png?size=64" width="32" height="32" alt="@Daisuke134" title="@Daisuke134"></a>
+<a href="https://github.com/dhyabi2"><img src="https://github.com/dhyabi2.png?size=64" width="32" height="32" alt="@dhyabi2" title="@dhyabi2"></a>
+<a href="https://github.com/samsamtrum"><img src="https://github.com/samsamtrum.png?size=64" width="32" height="32" alt="@samsamtrum" title="@samsamtrum"></a>
+<a href="https://github.com/BeneficialVast1048"><img src="https://github.com/BeneficialVast1048.png?size=64" width="32" height="32" alt="@BeneficialVast1048" title="@BeneficialVast1048"></a>
+<a href="https://github.com/TateLyman"><img src="https://github.com/TateLyman.png?size=64" width="32" height="32" alt="@TateLyman" title="@TateLyman"></a>
 </p>
 
 **Bug reports and design input**
 
 <p>
-<a href="https://github.com/aurumflux20"><img src="https://github.com/aurumflux20.png?size=96" width="56" height="56" alt="@aurumflux20" title="@aurumflux20"></a>
-<a href="https://github.com/GentechLabs"><img src="https://github.com/GentechLabs.png?size=96" width="56" height="56" alt="@GentechLabs" title="@GentechLabs"></a>
-<a href="https://github.com/Zambala108"><img src="https://github.com/Zambala108.png?size=96" width="56" height="56" alt="@Zambala108" title="@Zambala108"></a>
-<a href="https://github.com/Rosecheng7"><img src="https://github.com/Rosecheng7.png?size=96" width="56" height="56" alt="@Rosecheng7" title="@Rosecheng7"></a>
-<a href="https://github.com/jackinehu"><img src="https://github.com/jackinehu.png?size=96" width="56" height="56" alt="@jackinehu" title="@jackinehu"></a>
-<a href="https://github.com/RenatoFloreon"><img src="https://github.com/RenatoFloreon.png?size=96" width="56" height="56" alt="@RenatoFloreon" title="@RenatoFloreon"></a>
+<a href="https://github.com/aurumflux20"><img src="https://github.com/aurumflux20.png?size=64" width="32" height="32" alt="@aurumflux20" title="@aurumflux20"></a>
+<a href="https://github.com/GentechLabs"><img src="https://github.com/GentechLabs.png?size=64" width="32" height="32" alt="@GentechLabs" title="@GentechLabs"></a>
+<a href="https://github.com/Zambala108"><img src="https://github.com/Zambala108.png?size=64" width="32" height="32" alt="@Zambala108" title="@Zambala108"></a>
+<a href="https://github.com/Rosecheng7"><img src="https://github.com/Rosecheng7.png?size=64" width="32" height="32" alt="@Rosecheng7" title="@Rosecheng7"></a>
+<a href="https://github.com/jackinehu"><img src="https://github.com/jackinehu.png?size=64" width="32" height="32" alt="@jackinehu" title="@jackinehu"></a>
+<a href="https://github.com/RenatoFloreon"><img src="https://github.com/RenatoFloreon.png?size=64" width="32" height="32" alt="@RenatoFloreon" title="@RenatoFloreon"></a>
 </p>
 
 And EmberTail, whose payment-safety audits of 3.49.6 and 3.49.7 found the double-payment and payment-guard gaps before users did.
