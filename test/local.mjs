@@ -6929,6 +6929,55 @@ test('musicgen: polls a 202 job to completion and saves the track', async () => 
   }
 });
 
+// duration_seconds: declared as the gateway's integer 5-240, sent whenever it is
+// given (the old truthy check would drop a 0, which is invalid anyway), and an
+// out-of-range value refused before any request.
+test('musicgen: duration_seconds is an integer 5-240, sent when given, refused outside it', async () => {
+  const { createMusicGenCapability } = await import('../dist/tools/musicgen.js');
+  const cap = createMusicGenCapability();
+  const prop = cap.spec.input_schema.properties.duration_seconds;
+  assert.equal(prop.type, 'integer');
+  assert.equal(prop.minimum, 5);
+  assert.equal(prop.maximum, 240);
+
+  const tmp = mkdtempSync(join(tmpdir(), 'musicgen-duration-'));
+  const originalFetch = globalThis.fetch;
+  const posted = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith('/v1/audio/generations') && init.method === 'POST') {
+      posted.push(JSON.parse(init.body));
+      return Response.json({ model: 'google/lyria-3.5', data: [{ url: 'https://cdn.test/song.mp3' }] });
+    }
+    if (u === 'https://cdn.test/song.mp3') return new Response(Buffer.from('ID3fake-mp3'), { status: 200 });
+    return new Response('not found', { status: 404 });
+  };
+  const ctx = { workingDir: tmp, onAskUser: undefined, abortSignal: new AbortController().signal };
+  try {
+    for (const d of [5, 240]) {
+      const r = await cap.execute({ prompt: 'indie pop', model: 'google/lyria-3.5', duration_seconds: d, output_path: join(tmp, `s${d}.mp3`) }, ctx);
+      assert.ok(!r.isError, r.output);
+      assert.equal(posted.at(-1).duration_seconds, d);
+      assert.equal(posted.at(-1).model, 'google/lyria-3.5');
+    }
+    const r = await cap.execute({ prompt: 'jingle', model: 'google/lyria-3-clip', output_path: join(tmp, 'c.mp3') }, ctx);
+    assert.ok(!r.isError, r.output);
+    assert.equal('duration_seconds' in posted.at(-1), false, 'no duration when none is given');
+    assert.match(r.output, /30s/, 'the clip falls back to its fixed 30s');
+
+    const before = posted.length;
+    for (const bad of [0, 4, 241, 30.5]) {
+      const refused = await cap.execute({ prompt: 'x', duration_seconds: bad, output_path: join(tmp, 'bad.mp3') }, ctx);
+      assert.equal(refused.isError, true);
+      assert.match(refused.output, /duration_seconds must be a whole number from 5 to 240/);
+    }
+    assert.equal(posted.length, before, 'a refused duration sends nothing');
+  } finally {
+    globalThis.fetch = originalFetch;
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 // ─── wallet tool ──────────────────────────────────────────────────────────
 
 test('Wallet: formatWalletReport produces a stable two-line USDC summary', async () => {

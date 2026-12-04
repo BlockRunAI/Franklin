@@ -92,6 +92,9 @@ function fallbackDurationSeconds(modelId: string): number | undefined {
   if (modelId === 'google/lyria-3.5') return undefined;
   return 180;
 }
+/** duration_seconds range on /v1/audio/generations. */
+const MIN_DURATION_SECONDS = 5;
+const MAX_DURATION_SECONDS = 240;
 // MiniMax generation is 1-3 minutes + small buffer for payment + download.
 const GEN_TIMEOUT_MS = 240_000;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
@@ -108,6 +111,18 @@ function buildExecute(deps: MusicGenDeps) {
     if (instrumental === true && lyrics) {
       return {
         output: 'Error: cannot set both `instrumental: true` and `lyrics` — pick one',
+        isError: true,
+      };
+    }
+
+    // The gateway's own range (z.number().int().min(5).max(240)); it answers
+    // anything else with a 400 before payment, so refuse it here first.
+    if (
+      duration_seconds != null &&
+      (!Number.isInteger(duration_seconds) || duration_seconds < MIN_DURATION_SECONDS || duration_seconds > MAX_DURATION_SECONDS)
+    ) {
+      return {
+        output: `Error: duration_seconds must be a whole number from ${MIN_DURATION_SECONDS} to ${MAX_DURATION_SECONDS}; got ${JSON.stringify(duration_seconds)}. ${noChargeNote()}`,
         isError: true,
       };
     }
@@ -156,7 +171,7 @@ function buildExecute(deps: MusicGenDeps) {
       prompt,
       ...(instrumental !== undefined ? { instrumental } : {}),
       ...(lyrics ? { lyrics } : {}),
-      ...(duration_seconds ? { duration_seconds } : {}),
+      ...(duration_seconds != null ? { duration_seconds } : {}),
     });
 
     const headers: Record<string, string> = {
@@ -426,7 +441,7 @@ export function createMusicGenCapability(deps: MusicGenDeps = {}): CapabilityHan
           model: { type: 'string', description: 'Music model: minimax/music-2.5+ (default), google/lyria-3.5 or google/lyria-3-clip.' },
           instrumental: { type: 'boolean', description: 'No vocals. Cannot combine with `lyrics`.' },
           lyrics: { type: 'string', description: 'Custom lyrics. Cannot combine with `instrumental: true`.' },
-          duration_seconds: { type: 'number', description: 'Target length in seconds (5-240). Only google/lyria-3.5 follows it, roughly; MiniMax is always ~3 min and the Lyria clip always 30s.' },
+          duration_seconds: { type: 'integer', minimum: MIN_DURATION_SECONDS, maximum: MAX_DURATION_SECONDS, description: 'Target length in seconds (5-240). Only google/lyria-3.5 follows it, roughly; MiniMax is always ~3 min and the Lyria clip always 30s.' },
           contentId: { type: 'string', description: 'Optional Content id to attach and budget against.' },
         },
         required: ['prompt'],
