@@ -286,7 +286,7 @@ Every trade journals itself: thesis on open, P&L on close, written to a **wallet
   Saved: generated-logo-1713052800.png (1024x1024)
 ```
 
-- **ImageGen**: GPT Image 1 and 2, Nano Banana and Nano Banana Pro. Text to image, image to image, masked edits, and fusing several references.
+- **ImageGen**: GPT Image 2, Nano Banana and Nano Banana Pro. Text to image, image to image, masked edits, and fusing several references.
 - **VideoGen**: Grok Imagine Video, Seedance 1.5 Pro through 2.5, and Sora 2.
 - **MusicGen**: MiniMax Music, Google Lyria 3.5 and Lyria 3 Clip, 5 to 240 seconds.
 

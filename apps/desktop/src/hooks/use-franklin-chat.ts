@@ -64,11 +64,6 @@ export const IMAGE_MODELS: ChatModel[] = [
 // Per-model aspect-ratio whitelist (gateway rejects sizes outside the list).
 // Single-ratio models skip the picker. First entry is the default.
 export const IMAGE_MODEL_SIZES: Record<string, { ratio: string; size: string }[]> = {
-  "openai/gpt-image-1": [
-    { ratio: "1:1", size: "1024x1024" },
-    { ratio: "3:2", size: "1536x1024" },
-    { ratio: "2:3", size: "1024x1536" },
-  ],
   "openai/gpt-image-2": [
     { ratio: "1:1", size: "1024x1024" },
     { ratio: "3:2", size: "1536x1024" },

@@ -70,13 +70,15 @@ interface ImageGenInput {
   contentId?: string;
 }
 
+/** The image model used when the caller names none, for generation and edits. */
+export const DEFAULT_IMAGE_MODEL = 'openai/gpt-image-2';
+
 /**
  * Models that accept a reference image via /v1/images/image2image. Mirrors the
  * gateway's EDIT_SUPPORTED_MODELS (src/app/api/v1/images/image2image/route.ts):
  * both OpenAI gpt-image-* and Google Nano Banana support image-to-image edits.
  */
 export const EDIT_SUPPORTED_MODELS = new Set([
-  'openai/gpt-image-1',
   'openai/gpt-image-2',
   'google/nano-banana',
   'google/nano-banana-pro',
@@ -87,9 +89,33 @@ export const EDIT_SUPPORTED_MODELS = new Set([
  * edits with no mask concept. Mirrors the gateway's MASK_SUPPORTED_MODELS.
  */
 export const MASK_SUPPORTED_MODELS = new Set([
-  'openai/gpt-image-1',
   'openai/gpt-image-2',
 ]);
+
+/**
+ * Image models the BlockRun gateways have retired. A request naming one is
+ * refused here, before paying, in the gateway's own words (it answers 400
+ * `model_retired`). It is never swapped for the suggested model: that would
+ * bill for a model the caller did not ask for.
+ */
+const RETIRED_IMAGE_MODELS: Record<string, { name: string; retiredOn: string; suggested: string }> = {
+  'openai/gpt-image-1': { name: 'GPT Image 1', retiredOn: '2026-10-23', suggested: 'openai/gpt-image-2' },
+};
+
+/**
+ * The refusal for a retired image model, or null if the model is not retired.
+ * Matches the full id or the bare one (`gpt-image-1`), in any case.
+ * Exported for regression tests.
+ */
+export function retiredImageModelError(model: string): string | null {
+  const id = model.trim().toLowerCase();
+  const retired = RETIRED_IMAGE_MODELS[id] ?? RETIRED_IMAGE_MODELS[`openai/${id}`];
+  if (!retired) return null;
+  return (
+    `Error: ${retired.name} was retired by its provider on ${retired.retiredOn} and is no longer available. ` +
+    `Use ${retired.suggested} instead, or choose another image model.`
+  );
+}
 
 /**
  * Per-provider multi-image (fusion) cap. Mirrors the gateway's
@@ -113,7 +139,6 @@ export const MAX_OUTPUT_IMAGES = 4;
  * (custom / future gateway models) skip validation and let the gateway decide.
  */
 export const IMAGE_MODEL_SIZES: Record<string, string[]> = {
-  'openai/gpt-image-1': ['1024x1024', '1536x1024', '1024x1536'],
   'openai/gpt-image-2': ['1024x1024', '1536x1024', '1024x1536'],
   'google/nano-banana': ['1024x1024'],
   'google/nano-banana-pro': ['1024x1024', '2048x2048', '4096x4096'],
@@ -127,8 +152,8 @@ export const REFERENCE_IMAGE_MAX_BYTES = 4_000_000;
  *   - the live catalog price is authoritative for models the static table omits
  *     (closing the $0-budget bypass), but it is SIZE-BLIND — a single flat
  *     per_image figure that ignores the larger, pricier tiers;
- *   - the static table is SIZE-AWARE (e.g. gpt-image-1 is $0.02 at 1024x1024 but
- *     $0.04 at 1536x1024) but only covers a handful of models.
+ *   - the static table is SIZE-AWARE (e.g. gpt-image-2 is $0.06 at 1024x1024 but
+ *     $0.12 at 1536x1024) but only covers a handful of models.
  * Take the HIGHER of the two so none of the three consumers ever undercounts the
  * real charge for a large, non-1024 size. The static figures are base prices with
  * NO gateway margin, whereas estimateCostUsd already applies GATEWAY_MARGIN — so
@@ -258,6 +283,13 @@ function buildExecute(deps: ImageGenDeps) {
     // Pure tool: use exactly the prompt the caller gave — no LLM rewriting.
     const prompt = rawInput.prompt;
 
+    // A retired model is refused before any other check, so the caller learns
+    // it is gone rather than, say, that it "does not support reference images".
+    const retiredError = model ? retiredImageModelError(model) : null;
+    if (retiredError) {
+      return { output: retiredError, isError: true };
+    }
+
     // Reference-image mode forces an edit-capable model. If the caller named
     // an unsupported one, fail loudly so we don't silently downgrade their
     // request to text-only generation.
@@ -270,7 +302,9 @@ function buildExecute(deps: ImageGenDeps) {
       };
     }
 
-    const imageModel = model || (editMode ? 'openai/gpt-image-2' : 'openai/gpt-image-1');
+    // One default for both modes. Text-to-image used gpt-image-1 until its
+    // provider retired it (2026-10-23) and the gateways began refusing it.
+    const imageModel = model || DEFAULT_IMAGE_MODEL;
     let imageSize = size || '1024x1024';
     const chosenPrompt = prompt;
 
@@ -813,7 +847,7 @@ export function createImageGenCapability(deps: ImageGenDeps = {}): CapabilityHan
         "the content's budget is checked BEFORE paying, and on success each " +
         "image is recorded as an asset with its estimated cost. Skipping " +
         "contentId generates one-off images with no budget tracking. " +
-        "Edit-capable models: openai/gpt-image-1, openai/gpt-image-2, " +
+        "Edit-capable models: openai/gpt-image-2, " +
         "google/nano-banana, google/nano-banana-pro. Mask inpainting is " +
         "OpenAI-only; multi-image fusion is capped at 4 (OpenAI) / 3 (Google).",
       input_schema: {
@@ -823,8 +857,8 @@ export function createImageGenCapability(deps: ImageGenDeps = {}): CapabilityHan
             'The image model sees ONLY this text, never the conversation: when the user refers to earlier messages ("these numbers", "that chart"), ' +
             'write those details (figures, names, labels, quoted text) into the prompt verbatim. Never invent data the user did not give.' },
           output_path: { type: 'string', description: 'Where to save the image. Default: generated-<timestamp>.png in working directory. With n>1, a -1/-2/... suffix is appended before the extension.' },
-          size: { type: 'string', description: 'Image size. gpt-image-1/2: 1024x1024, 1536x1024, 1024x1536. google/nano-banana: 1024x1024. google/nano-banana-pro: 1024x1024, 2048x2048, 4096x4096. Default: 1024x1024. Note: openai/gpt-image-2 is forced to 1024x1024 (other sizes time out at the gateway).' },
-          model: { type: 'string', description: 'Image model to use. Default: openai/gpt-image-1 (text-to-image) / openai/gpt-image-2 (image-to-image).' },
+          size: { type: 'string', description: 'Image size. gpt-image-2: 1024x1024, 1536x1024, 1024x1536. google/nano-banana: 1024x1024. google/nano-banana-pro: 1024x1024, 2048x2048, 4096x4096. Default: 1024x1024. Note: openai/gpt-image-2 is forced to 1024x1024 (other sizes time out at the gateway).' },
+          model: { type: 'string', description: 'Image model to use. Default: openai/gpt-image-2 (text-to-image and image-to-image). openai/gpt-image-1 is retired and refused.' },
           image_url: { type: 'string', description: 'Optional reference image (image-to-image / style transfer). Accepts an http(s) URL, a data URI, or a local file path. Only edit-capable models are accepted.' },
           images: { type: 'array', items: { type: 'string' }, description: 'Optional list of reference images for multi-image fusion (e.g. subject + logo). Same forms as image_url. Merged with image_url. Cap: OpenAI 4, Google 3. Cannot combine with mask.' },
           mask: { type: 'string', description: 'Optional mask for inpainting — transparent pixels mark the editable region. Same forms as image_url. OpenAI edit models only; cannot combine with multiple source images.' },
