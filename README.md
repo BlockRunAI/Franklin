@@ -703,16 +703,6 @@ Full BlockRun docs: **https://blockrun.ai/docs**
 
 ---
 
-## Contributors
-
-Franklin ships work from outside the core team on a regular basis: typed Phone & Voice tools, the `/market` command, the model picker catalog, Jupiter precision guards, and the bug reports behind the prompt-caching, stream-timeout, and wallet-reservation fixes.
-
-The full list, with what each person shipped, lives in [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md). Thank you.
-
-PRs welcome — see the Development section below for the local loop.
-
----
-
 ## Development
 
 ```bash
@@ -786,6 +776,32 @@ from the shared catalog.
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
+
+---
+
+## Thank you, contributors
+
+Franklin is built in the open, and a good share of what ships comes from people outside the core team: typed Phone & Voice tools, the `/market` command, the model picker catalog, Jupiter precision guards, MCP pagination, the scrollable AskUser dialog, and the bug reports behind the wallet-reservation, prompt-caching and stream-timeout fixes.
+
+<p>
+<a href="https://github.com/KillerQueen-Z"><img src="https://github.com/KillerQueen-Z.png?size=96" width="48" height="48" alt="@KillerQueen-Z" title="@KillerQueen-Z"></a>
+<a href="https://github.com/0xCheetah1"><img src="https://github.com/0xCheetah1.png?size=96" width="48" height="48" alt="@0xCheetah1" title="@0xCheetah1"></a>
+<a href="https://github.com/Daisuke134"><img src="https://github.com/Daisuke134.png?size=96" width="48" height="48" alt="@Daisuke134" title="@Daisuke134"></a>
+<a href="https://github.com/samsamtrum"><img src="https://github.com/samsamtrum.png?size=96" width="48" height="48" alt="@samsamtrum" title="@samsamtrum"></a>
+<a href="https://github.com/BeneficialVast1048"><img src="https://github.com/BeneficialVast1048.png?size=96" width="48" height="48" alt="@BeneficialVast1048" title="@BeneficialVast1048"></a>
+<a href="https://github.com/TateLyman"><img src="https://github.com/TateLyman.png?size=96" width="48" height="48" alt="@TateLyman" title="@TateLyman"></a>
+<a href="https://github.com/pcbeingused33"><img src="https://github.com/pcbeingused33.png?size=96" width="48" height="48" alt="@pcbeingused33" title="@pcbeingused33"></a>
+<a href="https://github.com/dhyabi2"><img src="https://github.com/dhyabi2.png?size=96" width="48" height="48" alt="@dhyabi2" title="@dhyabi2"></a>
+<a href="https://github.com/aurumflux20"><img src="https://github.com/aurumflux20.png?size=96" width="48" height="48" alt="@aurumflux20" title="@aurumflux20"></a>
+<a href="https://github.com/GentechLabs"><img src="https://github.com/GentechLabs.png?size=96" width="48" height="48" alt="@GentechLabs" title="@GentechLabs"></a>
+<a href="https://github.com/Zambala108"><img src="https://github.com/Zambala108.png?size=96" width="48" height="48" alt="@Zambala108" title="@Zambala108"></a>
+<a href="https://github.com/jackinehu"><img src="https://github.com/jackinehu.png?size=96" width="48" height="48" alt="@jackinehu" title="@jackinehu"></a>
+<a href="https://github.com/RenatoFloreon"><img src="https://github.com/RenatoFloreon.png?size=96" width="48" height="48" alt="@RenatoFloreon" title="@RenatoFloreon"></a>
+</p>
+
+And EmberTail, whose payment-safety audits of 3.49.6 and 3.49.7 found the double-payment and payment-guard gaps before users did.
+
+What each person shipped is in [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md). Thank you all. Want to be on this list? PRs are welcome; the local loop is under [Development](#development).
 
 ---
 
