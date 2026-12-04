@@ -1,5 +1,45 @@
 # Changelog
 
+## Franklin Agent 3.49.38 — ElevenLabs Music v2.5, exact-fit wallet holds, four community fixes
+
+ElevenLabs Music v2.5 joins MusicGen and the Desktop music picker (#274), and
+four fixes from outside contributors ship: thank you, @dhyabi2 and
+@pcbeingused33.
+
+- **ElevenLabs Music v2.5** (`elevenlabs/music-v2.5`). $0.0025 per second of
+  the requested `duration_seconds` (5-240, default 30); the track comes back
+  at exactly that length in ~3-7 seconds. It takes no `lyrics` (describe the
+  song in the prompt). Served on Base, Solana and the account rail, not on
+  Arc, so the Desktop picker offers it only there.
+- **Per-second music is booked at the length that is billed.** MusicGen
+  always sends the length it booked (30 s when none is given), so the amount
+  recorded in stats and content budgets is the amount charged. A model this
+  build has no price for is booked at its live catalog price; with no
+  catalog row it is booked at the dearest track any known model can cost.
+  The retired `minimax/music-2.5` is booked as 2.5+, which the gateway
+  serves in its place.
+- **Wallet holds that exactly fit the balance are granted** (#271,
+  @dhyabi2). Reservation headroom is compared in whole micro-dollars, so a
+  $0.30 balance now covers three $0.10 holds; float drift used to refuse the
+  third and report "Insufficient".
+- **AskUser options stay in the scrollable dialog** (#270, @pcbeingused33).
+  The question and every wrapped option scroll together, so a long option
+  list no longer pushes the heading and question off the top of the screen.
+- **`franklin usage` says when the ledger was cut off** (#268,
+  @pcbeingused33). When the 40-page read cap stops paging with rows left,
+  the console says the totals are partial and `--json` carries
+  `truncated: true`.
+- **`franklin logs --follow` works when only the rotated log exists**
+  (#267, @pcbeingused33). It used to exit with ENOENT; it now prints the
+  archive and waits for the new log.
+- **README refreshed against the current code** (#275, #276): Smart Router,
+  media models, slash commands and model shortcuts, a Run it anywhere
+  section (Desktop, VS Code, Telegram, Slack, Proxy mode), and a
+  contributors section with everyone who shipped code or a report that
+  changed it.
+- **Desktop CI is green again.** The `use-franklin-chat` test's socket mock
+  gained the methods `useWallet()` now calls.
+
 ## Franklin Agent 3.49.37 — Google Lyria music models
 
 The gateways serve two Google Lyria music models from 2026-12-03, next to
