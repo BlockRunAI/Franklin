@@ -6874,6 +6874,22 @@ test('desktop media mode tells the agent to resolve earlier context, not pass te
   assert.match(src, /never invent data/);
 });
 
+// The music picker and the MusicGen tool offer the same three models
+// (2026-12-03: Google Lyria 3.5 and Lyria 3 Clip joined MiniMax, the default).
+test('desktop music picker and MusicGen both offer MiniMax and the two Lyria models', async () => {
+  const src = readFileSync(new URL('../apps/desktop/src/hooks/use-franklin-chat.ts', import.meta.url), 'utf8');
+  const picker = src.slice(src.indexOf('export const MUSIC_MODELS'), src.indexOf('];', src.indexOf('export const MUSIC_MODELS')));
+  const ids = [...picker.matchAll(/id: "([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids, ['minimax/music-2.5+', 'google/lyria-3.5', 'google/lyria-3-clip'], 'MiniMax stays first: it is the default');
+  const { createMusicGenCapability } = await import('../dist/tools/musicgen.js');
+  const spec = createMusicGenCapability().spec;
+  for (const id of ids) {
+    assert.ok(spec.description.includes(id), `MusicGen description must name ${id}`);
+    assert.ok(spec.input_schema.properties.model.description.includes(id), `model param must name ${id}`);
+  }
+  assert.doesNotMatch(spec.description, /0\.1575/, 'the retired $0.1575 price is gone');
+});
+
 // A slow track outruns the gateway's inline window: 202 + poll_url, settled on
 // the first completed poll. MusicGen used to read the 202 body as the result and
 // fail with "No track URL returned" (found live on Arc, 2026-10-03).
@@ -6907,6 +6923,55 @@ test('musicgen: polls a 202 job to completion and saves the track', async () => 
     assert.match(r.output, /Track saved to .*song\.mp3/);
     assert.equal(readFileSync(join(tmp, 'song.mp3'), 'utf8'), 'ID3fake-mp3');
     assert.ok(calls.some(c => c.startsWith('GET /api/v1/audio/generations/job-1')), calls.join('\n'));
+  } finally {
+    globalThis.fetch = originalFetch;
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// duration_seconds: declared as the gateway's integer 5-240, sent whenever it is
+// given (the old truthy check would drop a 0, which is invalid anyway), and an
+// out-of-range value refused before any request.
+test('musicgen: duration_seconds is an integer 5-240, sent when given, refused outside it', async () => {
+  const { createMusicGenCapability } = await import('../dist/tools/musicgen.js');
+  const cap = createMusicGenCapability();
+  const prop = cap.spec.input_schema.properties.duration_seconds;
+  assert.equal(prop.type, 'integer');
+  assert.equal(prop.minimum, 5);
+  assert.equal(prop.maximum, 240);
+
+  const tmp = mkdtempSync(join(tmpdir(), 'musicgen-duration-'));
+  const originalFetch = globalThis.fetch;
+  const posted = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith('/v1/audio/generations') && init.method === 'POST') {
+      posted.push(JSON.parse(init.body));
+      return Response.json({ model: 'google/lyria-3.5', data: [{ url: 'https://cdn.test/song.mp3' }] });
+    }
+    if (u === 'https://cdn.test/song.mp3') return new Response(Buffer.from('ID3fake-mp3'), { status: 200 });
+    return new Response('not found', { status: 404 });
+  };
+  const ctx = { workingDir: tmp, onAskUser: undefined, abortSignal: new AbortController().signal };
+  try {
+    for (const d of [5, 240]) {
+      const r = await cap.execute({ prompt: 'indie pop', model: 'google/lyria-3.5', duration_seconds: d, output_path: join(tmp, `s${d}.mp3`) }, ctx);
+      assert.ok(!r.isError, r.output);
+      assert.equal(posted.at(-1).duration_seconds, d);
+      assert.equal(posted.at(-1).model, 'google/lyria-3.5');
+    }
+    const r = await cap.execute({ prompt: 'jingle', model: 'google/lyria-3-clip', output_path: join(tmp, 'c.mp3') }, ctx);
+    assert.ok(!r.isError, r.output);
+    assert.equal('duration_seconds' in posted.at(-1), false, 'no duration when none is given');
+    assert.match(r.output, /30s/, 'the clip falls back to its fixed 30s');
+
+    const before = posted.length;
+    for (const bad of [0, 4, 241, 30.5]) {
+      const refused = await cap.execute({ prompt: 'x', duration_seconds: bad, output_path: join(tmp, 'bad.mp3') }, ctx);
+      assert.equal(refused.isError, true);
+      assert.match(refused.output, /duration_seconds must be a whole number from 5 to 240/);
+    }
+    assert.equal(posted.length, before, 'a refused duration sends nothing');
   } finally {
     globalThis.fetch = originalFetch;
     rmSync(tmp, { recursive: true, force: true });
