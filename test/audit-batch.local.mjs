@@ -111,13 +111,13 @@ test('loadPortfolio recovers from .bak when the live file is corrupt', async () 
 // budget check / spend confirm / asset record can't undercount a big size.
 test('resolveImageUnitCost prefers the size-aware price over a size-blind catalog flat', async () => {
   const { resolveImageUnitCost } = await import('../dist/tools/imagegen.js');
-  // gpt-image-1 catalogued at the flat 1024 base ($0.02 → $0.021 with the $0.001 fee; no media margin since 2026-11-30).
-  const catalog = { id: 'openai/gpt-image-1', billing_mode: 'per_image', pricing: { per_image: 0.02 } };
+  // gpt-image-2 catalogued at the flat 1024 base ($0.06 → $0.061 with the $0.001 fee; no media margin since 2026-11-30).
+  const catalog = { id: 'openai/gpt-image-2', billing_mode: 'per_image', pricing: { per_image: 0.06 } };
   // Default 1024 size: catalog (with margin + fee) wins.
-  assert.equal(resolveImageUnitCost(catalog, 'openai/gpt-image-1', '1024x1024'), 0.021);
-  // Large size really costs $0.04 base (GATEWAY_MARGIN is 1 since 2026-11-30); the
-  // size-blind catalog $0.021 must NOT win, and the static operand carries the margin.
-  assert.equal(resolveImageUnitCost(catalog, 'openai/gpt-image-1', '1536x1024'), 0.04,
+  assert.equal(resolveImageUnitCost(catalog, 'openai/gpt-image-2', '1024x1024'), 0.061);
+  // Large size really costs $0.12 base (GATEWAY_MARGIN is 1 since 2026-11-30); the
+  // size-blind catalog $0.061 must NOT win, and the static operand carries the margin.
+  assert.equal(resolveImageUnitCost(catalog, 'openai/gpt-image-2', '1536x1024'), 0.12,
     'large-tier charge must not be undercounted to the 1024 catalog price (margin included)');
 });
 
@@ -132,7 +132,7 @@ test('resolveImageUnitCost keeps the catalog price for a model absent from the s
 test('resolveImageUnitCost falls back to the size-aware static estimate when the catalog is unavailable', async () => {
   const { resolveImageUnitCost } = await import('../dist/tools/imagegen.js');
   // catalogModel null simulates a cold-cache catalog fetch failure.
-  assert.equal(resolveImageUnitCost(null, 'openai/gpt-image-1', '1536x1024'), 0.04);
+  assert.equal(resolveImageUnitCost(null, 'openai/gpt-image-2', '1536x1024'), 0.12);
 });
 
 // ── video / music cost resolution: same unify-and-never-undercount contract ──

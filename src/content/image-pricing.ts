@@ -25,10 +25,6 @@ const PRICE_TABLE: Record<string, { sizes: Record<string, number>; base: number 
     base: 0.04,
     sizes: { '1024x1024': 0.04, '1792x1024': 0.08, '1024x1792': 0.08 },
   },
-  'openai/gpt-image-1': {
-    base: 0.02,
-    sizes: { '1024x1024': 0.02, '1536x1024': 0.04, '1024x1536': 0.04 },
-  },
   'openai/gpt-image-2': {
     base: 0.06,
     sizes: { '1024x1024': 0.06, '1536x1024': 0.12, '1024x1536': 0.12 },

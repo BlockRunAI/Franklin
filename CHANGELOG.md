@@ -1,5 +1,24 @@
 # Changelog
 
+## Franklin Agent 3.49.39 — GPT Image 2 is the ImageGen default; GPT Image 1 retired
+
+GPT Image 1's provider shut it down on 2026-10-23, and the BlockRun gateways
+now refuse it with 400 `model_retired` before payment. ImageGen still used it
+for every text-to-image call that named no model.
+
+- **Text-to-image defaults to `openai/gpt-image-2`**, the model edits
+  already used. A default square image now costs $0.06 instead of $0.02.
+  Franklin draws gpt-image-2 at 1024x1024 (other sizes time out at the
+  gateway), so for a wide or tall image name a model that serves it.
+- **`openai/gpt-image-1` is refused before paying**, full or bare id, with
+  the gateway's wording and a pointer to `openai/gpt-image-2`. It is never
+  swapped for another model, which would bill for a model you did not ask
+  for. An edit that names it is told the model is retired rather than that
+  it "does not support reference images".
+- GPT Image 1 is gone from the edit and mask lists, the size and price
+  tables, the ImageGen tool description, the Desktop size whitelist and the
+  README.
+
 ## Franklin Agent 3.49.38 — ElevenLabs Music v2.5, exact-fit wallet holds, four community fixes
 
 ElevenLabs Music v2.5 joins MusicGen and the Desktop music picker (#274), and

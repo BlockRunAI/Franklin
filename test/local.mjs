@@ -4207,12 +4207,11 @@ test('estimateImageCostUsd: dall-e-3 wide/tall formats are $0.08', async () => {
   assert.equal(estimateImageCostUsd('openai/dall-e-3', '1024x1792'), 0.08);
 });
 
-test('estimateImageCostUsd: gpt-image-1 mirrors gateway base prices by size', async () => {
+test('estimateImageCostUsd: retired gpt-image-1 has no price row', async () => {
   const { estimateImageCostUsd } = await import('../dist/content/image-pricing.js');
-  // Base prices from blockrun src/lib/models.ts IMAGE_MODELS.
-  assert.equal(estimateImageCostUsd('openai/gpt-image-1', '1024x1024'), 0.02);
-  assert.equal(estimateImageCostUsd('openai/gpt-image-1', '1536x1024'), 0.04);
-  assert.equal(estimateImageCostUsd('openai/gpt-image-1', '1024x1536'), 0.04);
+  // Retired 2026-10-23; the gateways refuse it before payment, so nothing is
+  // ever charged for it and a phantom price would only skew budgets.
+  assert.equal(estimateImageCostUsd('openai/gpt-image-1', '1024x1024'), 0);
 });
 
 test('estimateImageCostUsd: gpt-image-2 and Google edit models are priced by size', async () => {
@@ -4226,7 +4225,7 @@ test('estimateImageCostUsd: gpt-image-2 and Google edit models are priced by siz
 
 test('estimateImageCostUsd: cost scales with n (count)', async () => {
   const { estimateImageCostUsd } = await import('../dist/content/image-pricing.js');
-  assert.equal(estimateImageCostUsd('openai/gpt-image-1', '1024x1024', 3), 0.06);
+  assert.equal(estimateImageCostUsd('openai/gpt-image-2', '1024x1024', 3), 0.18);
   // Default n is 1.
   assert.equal(estimateImageCostUsd('openai/gpt-image-2', '1024x1024'), 0.06);
 });
@@ -6750,15 +6749,16 @@ test('imagegen: resolveReferenceImage rejects unsupported extensions and oversiz
 test('imagegen: EDIT_SUPPORTED_MODELS mirrors the gateway edit models', async () => {
   const { EDIT_SUPPORTED_MODELS, MASK_SUPPORTED_MODELS } = await import('../dist/tools/imagegen.js');
   // OpenAI gpt-image-* and Google Nano Banana both support image2image.
-  assert.ok(EDIT_SUPPORTED_MODELS.has('openai/gpt-image-1'));
   assert.ok(EDIT_SUPPORTED_MODELS.has('openai/gpt-image-2'));
+  // Retired: refused before these lists are consulted.
+  assert.ok(!EDIT_SUPPORTED_MODELS.has('openai/gpt-image-1'));
   assert.ok(EDIT_SUPPORTED_MODELS.has('google/nano-banana'));
   assert.ok(EDIT_SUPPORTED_MODELS.has('google/nano-banana-pro'));
   // Not an edit model.
   assert.ok(!EDIT_SUPPORTED_MODELS.has('xai/grok-imagine-image-pro'));
   // Mask inpainting stays OpenAI-only.
-  assert.ok(MASK_SUPPORTED_MODELS.has('openai/gpt-image-1'));
   assert.ok(MASK_SUPPORTED_MODELS.has('openai/gpt-image-2'));
+  assert.ok(!MASK_SUPPORTED_MODELS.has('openai/gpt-image-1'));
   assert.ok(!MASK_SUPPORTED_MODELS.has('google/nano-banana'));
   assert.ok(!MASK_SUPPORTED_MODELS.has('google/nano-banana-pro'));
 });
@@ -6767,8 +6767,9 @@ test('imagegen: IMAGE_MODEL_SIZES mirrors gateway size sets (no DALL-E 1792 size
   const { IMAGE_MODEL_SIZES } = await import('../dist/tools/imagegen.js');
   // gpt-image models use 1536 variants, NOT the DALL-E 3 1792 sizes — the bug
   // this fixes is the tool advertising 1792x1024 which gpt-image rejects.
-  assert.deepEqual(IMAGE_MODEL_SIZES['openai/gpt-image-1'], ['1024x1024', '1536x1024', '1024x1536']);
-  assert.ok(!IMAGE_MODEL_SIZES['openai/gpt-image-1'].includes('1792x1024'));
+  assert.deepEqual(IMAGE_MODEL_SIZES['openai/gpt-image-2'], ['1024x1024', '1536x1024', '1024x1536']);
+  assert.ok(!IMAGE_MODEL_SIZES['openai/gpt-image-2'].includes('1792x1024'));
+  assert.equal(IMAGE_MODEL_SIZES['openai/gpt-image-1'], undefined);
   assert.deepEqual(IMAGE_MODEL_SIZES['google/nano-banana'], ['1024x1024']);
   assert.deepEqual(IMAGE_MODEL_SIZES['google/nano-banana-pro'], ['1024x1024', '2048x2048', '4096x4096']);
 });
@@ -6798,12 +6799,12 @@ test('imagegen: image2image rejects unsupported edit model, mask+google, mask+mu
   assert.match(r.output, /does not support mask-based editing/);
 
   // Mask with multiple source images → invalid combination.
-  r = await cap.execute({ prompt: 'x', images: [dataUri, dataUri], mask: dataUri, model: 'openai/gpt-image-1' }, ctx);
+  r = await cap.execute({ prompt: 'x', images: [dataUri, dataUri], mask: dataUri, model: 'openai/gpt-image-2' }, ctx);
   assert.ok(r.isError);
   assert.match(r.output, /mask cannot be combined with multiple source images/);
 
   // Mask without any source image.
-  r = await cap.execute({ prompt: 'x', mask: dataUri, model: 'openai/gpt-image-1' }, ctx);
+  r = await cap.execute({ prompt: 'x', mask: dataUri, model: 'openai/gpt-image-2' }, ctx);
   assert.ok(r.isError);
   assert.match(r.output, /mask requires a source image/);
 
@@ -6812,15 +6813,46 @@ test('imagegen: image2image rejects unsupported edit model, mask+google, mask+mu
   assert.ok(r.isError);
   assert.match(r.output, /at most 3 source images/);
 
-  // Unsupported size for the model.
-  r = await cap.execute({ prompt: 'x', image_url: dataUri, model: 'openai/gpt-image-1', size: '1792x1024' }, ctx);
+  // Unsupported size for the model. (Not gpt-image-2: it is forced to
+  // 1024x1024 before size validation.)
+  r = await cap.execute({ prompt: 'x', image_url: dataUri, model: 'google/nano-banana-pro', size: '1792x1024' }, ctx);
   assert.ok(r.isError);
-  assert.match(r.output, /invalid size 1792x1024 for openai\/gpt-image-1/);
+  assert.match(r.output, /invalid size 1792x1024 for google\/nano-banana-pro/);
 
   // n out of range.
   r = await cap.execute({ prompt: 'x', n: 7 }, ctx);
   assert.ok(r.isError);
   assert.match(r.output, /n must be an integer between 1 and 4/);
+});
+
+test('imagegen: gpt-image-2 is the default and retired gpt-image-1 is refused before paying', async () => {
+  const { createImageGenCapability, DEFAULT_IMAGE_MODEL, retiredImageModelError } =
+    await import('../dist/tools/imagegen.js');
+  // Text-to-image defaulted to gpt-image-1 until it was retired; edits were
+  // already gpt-image-2. One default now serves both.
+  assert.equal(DEFAULT_IMAGE_MODEL, 'openai/gpt-image-2');
+
+  // Full id, bare id and any case are all recognised; live models are not.
+  for (const id of ['openai/gpt-image-1', 'gpt-image-1', 'OpenAI/GPT-Image-1']) {
+    assert.match(retiredImageModelError(id) ?? '', /GPT Image 1 was retired by its provider on 2026-10-23/);
+  }
+  assert.equal(retiredImageModelError('openai/gpt-image-2'), null);
+  assert.equal(retiredImageModelError('google/nano-banana'), null);
+
+  // The tool refuses it in both modes, naming the successor, never swapping.
+  const cap = createImageGenCapability();
+  const ctx = { workingDir: '/tmp', onAskUser: undefined };
+  const dataUri = 'data:image/png;base64,iVBORw0KGgo=';
+  for (const input of [
+    { prompt: 'x', model: 'openai/gpt-image-1' },
+    { prompt: 'x', model: 'gpt-image-1', image_url: dataUri },
+  ]) {
+    const r = await cap.execute(input, ctx);
+    assert.ok(r.isError);
+    assert.match(r.output, /retired/);
+    assert.match(r.output, /Use openai\/gpt-image-2 instead/);
+    assert.doesNotMatch(r.output, /does not support reference images/);
+  }
 });
 
 // #185: the media model never sees the conversation, so the agent has to put
