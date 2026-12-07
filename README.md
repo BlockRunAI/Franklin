@@ -45,7 +45,7 @@
 
 ## The pitch in one paragraph
 
-Franklin Agent is an **autonomous economic agent** — an AI that holds a USDC wallet and spends it to get real work done, with **trading as its flagship arena**. It buys live market data, proposes trade plans you approve before a cent moves, pursues long-running goals across sessions, keeps a wallet-bound trading journal, and picks the best model per task from <!-- br:models.chatVisible -->93<!-- /br:models.chatVisible --> models. You state an outcome and set a budget. Franklin Agent decides what to call, what to pay for, and when to stop. No subscriptions, no seats, no rate limits.
+Franklin Agent is an **autonomous economic agent** — an AI that holds a USDC wallet and spends it to get real work done, with **trading as its flagship arena**. It buys live market data, proposes trade plans you approve before a cent moves, pursues long-running goals across sessions, keeps a wallet-bound trading journal, and picks the best model per task from <!-- br:models.chatVisible -->94<!-- /br:models.chatVisible --> models. You state an outcome and set a budget. Franklin Agent decides what to call, what to pay for, and when to stop. No subscriptions, no seats, no rate limits.
 
 Funding it is your choice. Fund a **USDC wallet** and every paid action routes through the [x402](https://x402.org) micropayment protocol, settling on-chain against a wallet only you control — no signup, no account, the wallet is the identity. Or top up a **prepaid balance** at [user.blockrun.ai](https://user.blockrun.ai) and hand Franklin an API key. Same models, same tools, same agent. See [Two ways to pay](#two-ways-to-pay).
 
@@ -344,7 +344,7 @@ Found a vulnerability? Please report it privately — see [SECURITY.md](SECURITY
 
 ## Smart Router
 
-**<!-- br:models.chatVisible -->93<!-- /br:models.chatVisible --> models. You do not have to pick one.**
+**<!-- br:models.chatVisible -->94<!-- /br:models.chatVisible --> models. You do not have to pick one.**
 
 Leave the model on **Auto** and Franklin picks per request. It sorts the request into a tier (SIMPLE, MEDIUM, COMPLEX or REASONING), drops every model that cannot do the job (tools, vision, context length), and takes the best quality for the price among the rest. Routine work lands on fast, cheap models; hard reasoning lands on frontier models such as Claude Opus 5.5. Routing runs locally, with no extra network call and no extra charge.
 
@@ -445,7 +445,7 @@ No email. No phone. No KYC. Your Solana, Base or Arc address is your account —
 | -------------------------------------- | ---------------- | ----------------------- | -------------------- | ------------------------------- |
 | **Spends money for you**               | ❌               | ⚠️ you wire payments     | ⚠️ trades only        | ✅ **USDC wallet or prepaid key** |
 | **Buys data + APIs + images + search** | ❌               | ⚠️ one key per service   | ❌                   | ✅ **one wallet pays for all**    |
-| Picks best model per task              | ❌ single-vendor | ⚠️ you pick              | ❌                   | ✅ **Smart Router, <!-- br:models.chatVisible -->93<!-- /br:models.chatVisible --> models** |
+| Picks best model per task              | ❌ single-vendor | ⚠️ you pick              | ❌                   | ✅ **Smart Router, <!-- br:models.chatVisible -->94<!-- /br:models.chatVisible --> models** |
 | **Money moves only on your approval**  | —                | ⚠️ build it yourself     | ❌ runs on rules      | ✅ **trade plan, every mode**     |
 | Spend guardrails                       | —                | ⚠️ build it yourself     | ⚠️ per-bot limits     | ✅ **budget caps + hooks**        |
 | Works when a provider goes down        | ❌               | ⚠️ if you code it        | ❌                   | ✅ **routes to another**          |
@@ -472,7 +472,7 @@ Signals with RSI, MACD, Bollinger and volatility; portfolio and risk; trade plan
 **🎨 Images, video and music**
 GPT Image, Nano Banana, Grok Imagine, Seedance, Sora 2, MiniMax Music and Google Lyria, paid per generation.
 
-**🧠 <!-- br:models.chatVisible -->93<!-- /br:models.chatVisible --> models, one wallet**
+**🧠 <!-- br:models.chatVisible -->94<!-- /br:models.chatVisible --> models, one wallet**
 Anthropic, OpenAI, Google, xAI, DeepSeek, GLM, Kimi, MiniMax, Mistral and Qwen, plus a free tier. One wallet, one interface, automatic fallback.
 
 **💳 x402 micropayments (YOPO)**
@@ -622,13 +622,13 @@ export ANTHROPIC_AUTH_TOKEN=$(cat ~/.blockrun/proxy-token)
 │  Intent → Smart Router → Tool Use → Spend Control → Result   │
 ├──────────────────────────────────────────────────────────────┤
 │  Smart Router                                                │
-│  <!-- br:models.chatVisible@live -->93<!-- /br:models.chatVisible@live --> models · tiers · capability filter · price/quality       │
+│  <!-- br:models.chatVisible@live -->94<!-- /br:models.chatVisible@live --> models · tiers · capability filter · price/quality       │
 ├──────────────────────────────────────────────────────────────┤
 │  Agent Loop                                                  │
 │  70+ tools · Sessions · Compaction · Pricing · Plugin SDK    │
 ├──────────────────────────────────────────────────────────────┤
 │  BlockRun Gateway                                            │
-│  <!-- br:models.chatVisible@live -->93<!-- /br:models.chatVisible@live --> LLMs · market data · search · media · paid services      │
+│  <!-- br:models.chatVisible@live -->94<!-- /br:models.chatVisible@live --> LLMs · market data · search · media · paid services      │
 ├──────────────────────────────────────────────────────────────┤
 │  x402 Micropayment Protocol                                  │
 │  HTTP 402 · USDC on Solana, Base & Arc · signed payloads     │
