@@ -764,7 +764,7 @@ export function createProxy(options: ProxyOptions): http.Server {
         const isStreaming =
           responseHeaders['content-type']?.includes('text/event-stream');
 
-        if (response.body) {
+        if (isStreaming && response.body) {
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
           let fullResponse = '';
