@@ -13461,3 +13461,97 @@ test('MCP client follows nextCursor across tools/list and resources/list pages',
     await disconnectMcpServers();
   }
 });
+
+test('proxy non-streaming JSON response records usage in stats and audit', async () => {
+  const fakeHome = mkdtempSync(join(tmpdir(), 'rc-proxy-json-stats-'));
+  const proxyHref = new URL('../dist/proxy/server.js', import.meta.url).href;
+  const trackerHref = new URL('../dist/stats/tracker.js', import.meta.url).href;
+  const script = `
+    import { createServer } from 'node:http';
+    import { readFileSync, existsSync } from 'node:fs';
+    import { join } from 'node:path';
+    const { createProxy } = await import(${JSON.stringify(proxyHref)});
+    const tracker = await import(${JSON.stringify(trackerHref)});
+    const backend = createServer(async (req, res) => {
+      for await (const _ of req) { /* drain */ }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        id: 'msg_test',
+        type: 'message',
+        role: 'assistant',
+        model: 'zai/glm-5.1',
+        content: [{ type: 'text', text: 'hello' }],
+        stop_reason: 'end_turn',
+        usage: { input_tokens: 120, output_tokens: 45 },
+      }));
+    });
+    await new Promise((r) => backend.listen(0, '127.0.0.1', r));
+    const backendPort = backend.address().port;
+    const proxy = createProxy({
+      authToken: 'test-proxy-token',
+      port: 0,
+      apiUrl: \`http://127.0.0.1:\${backendPort}\`,
+      chain: 'base',
+      modelOverride: 'zai/glm-5.1',
+      fallbackEnabled: false,
+    });
+    await new Promise((r) => proxy.listen(0, '127.0.0.1', r));
+    const proxyPort = proxy.address().port;
+    try {
+      const res = await fetch(\`http://127.0.0.1:\${proxyPort}/api/v1/messages\`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer test-proxy-token',
+        },
+        body: JSON.stringify({
+          model: 'zai/glm-5.1',
+          messages: [{ role: 'user', content: 'hi' }],
+          max_tokens: 64,
+        }),
+      });
+      const body = await res.json();
+      tracker.flushStats();
+      const summary = tracker.getStatsSummary();
+      const auditPath = join(process.env.HOME, '.blockrun', 'franklin-audit.jsonl');
+      const auditLines = existsSync(auditPath)
+        ? readFileSync(auditPath, 'utf8').trim().split('\\n').filter(Boolean).map((l) => JSON.parse(l))
+        : [];
+      process.stdout.write(JSON.stringify({ status: res.status, body, summary, auditLines }));
+    } finally {
+      proxy.closeAllConnections?.();
+      await new Promise((r) => proxy.close(() => r()));
+      backend.closeAllConnections?.();
+      await new Promise((r) => backend.close(() => r()));
+    }
+  `;
+  try {
+    const stdout = await new Promise((resolve, reject) => {
+      const proc = spawn('node', ['--input-type=module', '-e', script], {
+        cwd: process.cwd(),
+        env: { ...process.env, HOME: fakeHome, FRANKLIN_NO_AUDIT: '' },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let out = '';
+      let err = '';
+      proc.stdout.on('data', (d) => { out += d.toString(); });
+      proc.stderr.on('data', (d) => { err += d.toString(); });
+      proc.on('close', (code) =>
+        code === 0 ? resolve(out) : reject(new Error(`subprocess failed (${code}): ${err}`)));
+      proc.on('error', reject);
+    });
+    const { status, body, summary, auditLines } = JSON.parse(stdout);
+    assert.equal(status, 200);
+    assert.equal(body.id, 'msg_test');
+    assert.equal(summary.stats.totalRequests, 1, 'non-streaming JSON response must be counted in stats');
+    assert.equal(summary.stats.totalInputTokens, 120);
+    assert.equal(summary.stats.totalOutputTokens, 45);
+    assert.equal(auditLines.length, 1, 'non-streaming JSON response must be appended to audit log');
+    assert.equal(auditLines[0].model, 'zai/glm-5.1');
+    assert.equal(auditLines[0].inputTokens, 120);
+    assert.equal(auditLines[0].outputTokens, 45);
+    assert.equal(auditLines[0].source, 'proxy');
+  } finally {
+    rmSync(fakeHome, { recursive: true, force: true });
+  }
+});
