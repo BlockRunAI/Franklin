@@ -778,6 +778,7 @@ export function createProxy(options: ProxyOptions): http.Server {
               if (Date.now() > streamDeadline) {
                 logger.warn('[franklin] ⚠️  Stream timeout after 5 minutes');
                 try { reader.cancel(); } catch { /* ignore */ }
+                res.end();
                 break;
               }
               const { done, value } = await reader.read();
