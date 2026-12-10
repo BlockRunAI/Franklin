@@ -785,7 +785,7 @@ Apache-2.0. See [LICENSE](LICENSE).
 
 ## Thank you, contributors
 
-Franklin is built in the open. Everyone below has shipped code or reported something that changed it: typed Phone & Voice tools, the `/market` command, the model picker catalog, Jupiter precision guards, MCP pagination, the scrollable AskUser dialog, exact-fit wallet reservations, and the bug reports behind the wallet-reservation, prompt-caching, stream-timeout and media-context fixes.
+Franklin is built in the open. Everyone below has shipped code or reported something that changed it: typed Phone & Voice tools, the `/market` command, the model picker catalog, Jupiter precision guards, MCP pagination, the scrollable AskUser dialog, exact-fit wallet reservations, proxy stream deadlines and usage stats, readable transparent-image uploads, and the bug reports behind the wallet-reservation, prompt-caching, stream-timeout and media-context fixes.
 
 **Code**
 
