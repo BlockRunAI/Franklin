@@ -15,6 +15,7 @@ import { renderExperienceSection, experienceScope } from '../learnings/experienc
 import { scanForInjection } from './injection-scan.js';
 import { isKeyMode, resolvePayMode } from '../payments/auth-mode.js';
 import { sanitizeSubprocessEnv } from '../tools/subprocess-env.js';
+import { localDate } from '../local-date.js';
 
 // ─── System Instructions Assembly ──────────────────────────────────────────
 // Composable prompt sections — each independently maintainable and conditionally includable.
@@ -745,7 +746,7 @@ function buildEnvironmentSection(workingDir: string): string {
   }
 
   // Date
-  lines.push(`- Date: ${new Date().toISOString().split('T')[0]}`);
+  lines.push(`- Date: ${localDate()}`);
 
   // Franklin runtime wallet info — so the agent can answer "where is my wallet"
   // without grep'ing the filesystem.

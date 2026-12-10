@@ -4,6 +4,7 @@
 
 import type { CapabilityHandler, CapabilityResult, ExecutionScope } from '../agent/types.js';
 import { VERSION } from '../config.js';
+import { localDate } from '../local-date.js';
 import { frameUntrusted } from './untrusted.js';
 
 interface WebSearchInput {
@@ -178,7 +179,7 @@ Sources:
 
 This is MANDATORY — never skip including sources when using web search results.
 
-IMPORTANT — The current date is ${new Date().toISOString().slice(0, 7)} (${new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })}). Use the current year when searching for recent information, documentation, or current events.`,
+IMPORTANT — The current date is ${localDate().slice(0, 7)} (${new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })}). Use the current year when searching for recent information, documentation, or current events.`,
     input_schema: {
       type: 'object',
       properties: {

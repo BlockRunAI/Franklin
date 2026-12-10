@@ -13644,3 +13644,31 @@ test('proxy non-streaming JSON response records usage in stats and audit', async
     rmSync(fakeHome, { recursive: true, force: true });
   }
 });
+
+test('system prompt and WebSearch give the model the local date, not the UTC one', async () => {
+  const { execFileSync } = await import('node:child_process');
+  // 2026-02-01T02:00Z is still Jan 31 at UTC-5. A child process lets us pin
+  // TZ and the clock before the modules (and tool descriptions) load.
+  const script = `
+    const RealDate = Date;
+    const now = RealDate.parse('2026-02-01T02:00:00Z');
+    globalThis.Date = class extends RealDate {
+      constructor(...args) { super(...(args.length ? args : [now])); }
+      static now() { return now; }
+    };
+    const { assembleInstructions } = await import('./dist/agent/context.js');
+    const { webSearchCapability } = await import('./dist/tools/websearch.js');
+    console.log(JSON.stringify({
+      env: assembleInstructions(process.cwd()).join('\\n').match(/^- Date: (.*)$/m)[1],
+      search: webSearchCapability.spec.description.match(/current date is (.*)\\. Use/)[1],
+    }));
+  `;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf-8',
+    env: { ...process.env, TZ: 'America/New_York' },
+  });
+  assert.deepEqual(JSON.parse(out.trim().split('\n').pop()), {
+    env: '2026-01-31',
+    search: '2026-01 (January 2026)',
+  });
+});
