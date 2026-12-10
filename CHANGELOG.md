@@ -1,5 +1,22 @@
 # Changelog
 
+## Franklin Agent 3.49.40 — proxy usage stats, reliable stream timeouts, readable transparent uploads
+
+Three fixes that started with @pcbeingused33. Thank you!
+
+- **The proxy records non-streaming calls.** Usage from plain JSON responses
+  never reached `franklin stats` or the audit log; only streamed ones did
+  (#281, #284).
+- **Proxy stream timeouts end the response.** Past the deadline (5 minutes by
+  default, `FRANKLIN_PROXY_STREAM_TIMEOUT_MS`) the proxy stopped reading but
+  left the client waiting on an open connection (#280). The deadline now also
+  fires when the upstream goes completely silent, and covers non-streaming
+  responses (#284).
+- **Desktop: transparent images stay readable.** A large transparent PNG was
+  flattened onto black before upload, hiding dark lines and text. It is now
+  flattened onto white (#282). This one reaches users with the next Desktop
+  build.
+
 ## Franklin Agent 3.49.39 — GPT Image 2 is the ImageGen default; GPT Image 1 retired
 
 GPT Image 1's provider shut it down on 2026-10-23, and the BlockRun gateways
