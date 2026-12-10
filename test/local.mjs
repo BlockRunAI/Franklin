@@ -793,6 +793,95 @@ test('proxy server ends the client response when the stream deadline passes', as
   }
 });
 
+/** Run `check` against a proxy in front of a fake upstream that answers with `handler`. */
+async function withProxiedUpstream(handler, check) {
+  const originalHome = process.env.HOME;
+  const fakeHome = mkdtempSync(join(tmpdir(), 'rc-proxy-upstream-home-'));
+  const proxyUrl = new URL('../dist/proxy/server.js', import.meta.url);
+  const backend = createServer((req, res) => {
+    req.resume();
+    req.on('end', () => handler(res));
+  });
+  let proxy;
+  try {
+    process.env.HOME = fakeHome;
+    const backendPort = await listenOnRandomPort(backend);
+    const { createProxy } = await import(`${proxyUrl.href}?t=${Date.now()}`);
+    proxy = createProxy({
+      authToken: TEST_PROXY_TOKEN,
+      port: 0,
+      apiUrl: `http://127.0.0.1:${backendPort}`,
+      chain: 'base',
+      fallbackEnabled: false,
+      streamTimeoutMs: 200,
+    });
+    const proxyPort = await listenOnRandomPort(proxy);
+    await check(() => fetch(`http://127.0.0.1:${proxyPort}/api/v1/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TEST_PROXY_TOKEN}` },
+      body: JSON.stringify({ model: 'test/model', messages: [], max_tokens: 10 }),
+      signal: AbortSignal.timeout(3_000),
+    }));
+  } finally {
+    if (proxy) {
+      proxy.closeAllConnections();
+      await new Promise((resolve) => proxy.close(() => resolve()));
+    }
+    backend.closeAllConnections();
+    await new Promise((resolve) => backend.close(() => resolve()));
+    if (originalHome === undefined) delete process.env.HOME;
+    else process.env.HOME = originalHome;
+    rmSync(fakeHome, { recursive: true, force: true });
+  }
+}
+
+test('proxy ends the response at the deadline when the upstream goes silent', async () => {
+  await withProxiedUpstream((res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('event: ping\ndata: {}\n\n'); // then nothing, and never ends
+  }, async (post) => {
+    const response = await post();
+    assert.equal(await response.text(), 'event: ping\ndata: {}\n\n');
+  });
+});
+
+test('proxy applies the deadline to a non-streaming JSON body too', async () => {
+  await withProxiedUpstream((res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.write('{"id":"x",');
+  }, async (post) => {
+    const response = await post();
+    assert.equal(await response.text(), '{"id":"x",');
+  });
+});
+
+test('proxy survives an upstream that drops a JSON response midway', async () => {
+  let calls = 0;
+  await withProxiedUpstream((res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    if (++calls > 1) { res.end('{"ok":true}'); return; }
+    res.write('{"id":"x",');
+    setTimeout(() => res.destroy(), 50);
+  }, async (post) => {
+    // A second writeHead here would be an unhandled rejection, which the CLI
+    // turns into process.exit(1).
+    await post().then((r) => r.text()).catch(() => {});
+    const next = await post();
+    assert.deepEqual(await next.json(), { ok: true });
+  });
+});
+
+test('proxy forwards a binary response byte for byte', async () => {
+  const bytes = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
+  await withProxiedUpstream((res) => {
+    res.writeHead(200, { 'content-type': 'audio/mpeg', 'content-length': bytes.length });
+    res.end(bytes);
+  }, async (post) => {
+    const response = await post();
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+  });
+});
+
 test('proxy server falls back when the paid BlockRun request times out', async () => {
   const originalHome = process.env.HOME;
   const fakeHome = mkdtempSync(join(tmpdir(), 'rc-proxy-timeout-home-'));
