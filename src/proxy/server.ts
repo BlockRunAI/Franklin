@@ -99,6 +99,16 @@ export function parseStreamUsage(sse: string): { inputTokens: number; outputToke
   return { inputTokens, outputTokens };
 }
 
+/** Token usage from a complete (non-streaming) JSON response body. */
+function parseJsonUsage(text: string): { inputTokens: number; outputTokens: number } {
+  try {
+    const usage = JSON.parse(text)?.usage;
+    return { inputTokens: usage?.input_tokens || 0, outputTokens: usage?.output_tokens || 0 };
+  } catch {
+    return { inputTokens: 0, outputTokens: 0 };
+  }
+}
+
 /**
  * Decide the `max_tokens` the proxy forwards upstream.
  *
@@ -764,29 +774,37 @@ export function createProxy(options: ProxyOptions): http.Server {
         const isStreaming =
           responseHeaders['content-type']?.includes('text/event-stream');
 
-        if (isStreaming && response.body) {
+        const isJson = responseHeaders['content-type']?.includes('application/json');
+
+        if (response.body) {
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
           let fullResponse = '';
           const STREAM_CAP = 5_000_000; // 5MB cap on accumulated stream
 
           const STREAM_TIMEOUT_MS = effectiveStreamTimeoutMs;
-          const streamDeadline = Date.now() + STREAM_TIMEOUT_MS;
+          // A timer rather than a check between reads, so the deadline also
+          // holds when the upstream goes silent and read() never resolves.
+          // Cancelling resolves the pending read as done, which ends the
+          // client response below.
+          const deadlineTimer = setTimeout(() => {
+            // Same rule as the fallback logs above: no test-fixture noise in
+            // the user's real franklin-debug.log.
+            if (!isTestFixtureModel(finalModel)) {
+              logger.warn(`[franklin] ⚠️  Stream timeout after ${Math.round(STREAM_TIMEOUT_MS / 1000)}s`);
+            }
+            reader.cancel().catch(() => { /* already errored or closed */ });
+          }, Math.min(STREAM_TIMEOUT_MS, 2_147_483_647)); // setTimeout's ceiling; past it, it fires at once
 
           const pump = async () => {
             while (true) {
-              if (Date.now() > streamDeadline) {
-                logger.warn('[franklin] ⚠️  Stream timeout after 5 minutes');
-                try { reader.cancel(); } catch { /* ignore */ }
-                res.end();
-                break;
-              }
               const { done, value } = await reader.read();
               if (done) {
-                // Record stats from streaming response
-                if (isStreaming && fullResponse) {
-                  // Extract token usage from SSE stream by parsing message_delta events
-                  const { inputTokens, outputTokens } = parseStreamUsage(fullResponse);
+                // Record stats once the whole body has been forwarded
+                if (fullResponse) {
+                  const { inputTokens, outputTokens } = isStreaming
+                    ? parseStreamUsage(fullResponse)
+                    : parseJsonUsage(fullResponse);
                   if (outputTokens > 0) {
                     trackOutputTokens(finalModel, outputTokens);
                     const latencyMs = Date.now() - requestStartTime;
@@ -822,7 +840,7 @@ export function createProxy(options: ProxyOptions): http.Server {
                 res.end();
                 break;
               }
-              if (isStreaming && fullResponse.length < STREAM_CAP) {
+              if ((isStreaming || isJson) && fullResponse.length < STREAM_CAP) {
                 const chunk = decoder.decode(value, { stream: true });
                 fullResponse += chunk;
               }
@@ -832,45 +850,9 @@ export function createProxy(options: ProxyOptions): http.Server {
           pump().catch((err) => {
             logger.error(`[franklin] ❌ Stream error: ${err instanceof Error ? err.message : String(err)}`);
             res.end();
-          });
+          }).finally(() => clearTimeout(deadlineTimer));
         } else {
-          const text = await response.text();
-          try {
-            const parsed = JSON.parse(text);
-            if (parsed.usage?.output_tokens) {
-              const outputTokens = parsed.usage.output_tokens;
-              trackOutputTokens(finalModel, outputTokens);
-              const inputTokens = parsed.usage?.input_tokens || 0;
-              const latencyMs = Date.now() - requestStartTime;
-              const cost = paidUsd > 0
-                ? paidUsd
-                : estimateCost(finalModel, inputTokens, outputTokens);
-              const costSource = paidUsd > 0 ? 'charged' : 'estimated';
-
-              recordUsage(
-                finalModel,
-                inputTokens,
-                outputTokens,
-                cost,
-                latencyMs,
-                usedFallback
-              );
-              appendAudit({
-                ts: Date.now(),
-                model: finalModel,
-                inputTokens,
-                outputTokens,
-                costUsd: cost,
-                latencyMs,
-                fallback: usedFallback,
-                source: 'proxy',
-              });
-              if (options.debug) logger.debug(`[franklin] recorded: model=${finalModel} in=${inputTokens} out=${outputTokens} cost=$${cost.toFixed(4)} (${costSource}) fallback=${usedFallback}`);
-            }
-          } catch {
-            /* not JSON */
-          }
-          res.end(text);
+          res.end();
         }
       } catch (error) {
         const msg = error instanceof Error ? error.message : 'Proxy error';
