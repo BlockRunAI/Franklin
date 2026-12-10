@@ -69,6 +69,9 @@ export async function prepareImageForUpload(file: File): Promise<string> {
   canvas.height = h;
   const ctx = canvas.getContext("2d");
   if (!ctx) return original;
+  // Composite transparent regions onto white before JPEG encoding (canvas defaults to transparent black).
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
 
   let quality = 0.85;
