@@ -744,6 +744,55 @@ test('proxy Auto honors tool_choice none as a hard no-tool constraint', async ()
   }
 });
 
+test('proxy server ends the client response when the stream deadline passes', async () => {
+  const originalHome = process.env.HOME;
+  const fakeHome = mkdtempSync(join(tmpdir(), 'rc-proxy-stream-deadline-home-'));
+  const proxyUrl = new URL('../dist/proxy/server.js', import.meta.url);
+  // Upstream that keeps sending events and never finishes the stream.
+  const backend = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    const drip = setInterval(() => res.write('event: ping\ndata: {}\n\n'), 10);
+    res.on('close', () => clearInterval(drip));
+  });
+
+  let proxy;
+  try {
+    process.env.HOME = fakeHome;
+    const backendPort = await listenOnRandomPort(backend);
+    const { createProxy } = await import(`${proxyUrl.href}?t=${Date.now()}`);
+    proxy = createProxy({
+      authToken: TEST_PROXY_TOKEN,
+      port: 0,
+      apiUrl: `http://127.0.0.1:${backendPort}`,
+      chain: 'base',
+      fallbackEnabled: false,
+      streamTimeoutMs: 100,
+    });
+    const proxyPort = await listenOnRandomPort(proxy);
+
+    const response = await fetch(`http://127.0.0.1:${proxyPort}/api/v1/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TEST_PROXY_TOKEN}` },
+      body: JSON.stringify({ model: 'test/model', messages: [], stream: true }),
+      signal: AbortSignal.timeout(3_000),
+    });
+
+    assert.equal(response.status, 200);
+    // Rejects with TimeoutError if the proxy leaves the response open.
+    await response.text();
+  } finally {
+    if (proxy) {
+      proxy.closeAllConnections();
+      await new Promise((resolve) => proxy.close(() => resolve()));
+    }
+    backend.closeAllConnections();
+    await new Promise((resolve) => backend.close(() => resolve()));
+    if (originalHome === undefined) delete process.env.HOME;
+    else process.env.HOME = originalHome;
+    rmSync(fakeHome, { recursive: true, force: true });
+  }
+});
+
 test('proxy server falls back when the paid BlockRun request times out', async () => {
   const originalHome = process.env.HOME;
   const fakeHome = mkdtempSync(join(tmpdir(), 'rc-proxy-timeout-home-'));
