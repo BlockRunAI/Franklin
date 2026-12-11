@@ -813,7 +813,12 @@ export function listSlashCommands(skills: readonly SlashSkillInfo[] = []): Slash
  * exact name, so they are compared as typed.
  */
 export function isKnownSlashCommand(token: string, skills: readonly SlashSkillInfo[] = []): boolean {
-  return builtInSlashCommandNames().includes(token.toLowerCase()) || skills.some(s => `/${s.name}` === token);
+  return builtInSlashCommandNames().includes(token.toLowerCase()) || isSkillSlashCommand(token, skills);
+}
+
+/** True when `token` is exactly `/<name>` of an installed skill, hidden or not. */
+export function isSkillSlashCommand(token: string, skills: readonly SlashSkillInfo[] = []): boolean {
+  return skills.some(s => `/${s.name}` === token);
 }
 
 // ─── Main dispatch ────────────────────────────────────────────────────────

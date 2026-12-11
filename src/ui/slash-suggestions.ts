@@ -66,9 +66,11 @@ export function resolveSlashSubmit(
     menuVisible: boolean;
     selectedIndex: number;
     isKnown: (token: string) => boolean;
+    /** Exact-name match against every installed skill, hidden ones included. */
+    isSkill: (token: string) => boolean;
   },
 ): SlashSubmit {
-  const { menu, menuVisible, selectedIndex, isKnown } = opts;
+  const { menu, menuVisible, selectedIndex, isKnown, isSkill } = opts;
   const asTyped: SlashSubmit = { kind: 'submit', text: submitted };
   if (!menu || !menuVisible || !menu.prefix) return asTyped;
   if (submitted !== menu.token) return asTyped;
@@ -79,7 +81,7 @@ export function resolveSlashSubmit(
     // A skill runs by its exact name. A built-in typed in another case
     // (`/AUTO`) is sent as its canonical name, since dispatch is
     // case-sensitive and `/AUTO` would otherwise reach the model as a prompt.
-    if (menu.items.some(item => item.skill && item.command === menu.token)) return asTyped;
+    if (isSkill(menu.token)) return asTyped;
     const builtIn = menu.items.find(item => !item.skill && item.command === menu.token.toLowerCase());
     return builtIn ? run(builtIn) : asTyped;
   }

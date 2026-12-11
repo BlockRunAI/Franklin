@@ -44,7 +44,7 @@ import {
 } from './transcript-window.js';
 import { getBannerLines } from '../banner.js';
 import { resolveSlashSubmit, slashMenu, slashMenuWindowStart, SLASH_MENU_ROWS } from './slash-suggestions.js';
-import { isKnownSlashCommand, listSlashCommands, type SlashSkillInfo } from '../agent/commands.js';
+import { isKnownSlashCommand, isSkillSlashCommand, listSlashCommands, type SlashSkillInfo } from '../agent/commands.js';
 import { loadAllSkills } from '../skills/bootstrap.js';
 
 // ─── Full-width input box ──────────────────────────────────────────────────
@@ -1468,6 +1468,7 @@ function RunCodeApp({
         menuVisible: slashMenuVisible,
         selectedIndex: slashSuggestionIdx,
         isKnown: token => isKnownSlashCommand(token, menuSkills),
+        isSkill: token => isSkillSlashCommand(token, menuSkills),
       });
     if (resolved.kind === 'complete') {
       setInput(resolved.text);
