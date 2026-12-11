@@ -22,6 +22,7 @@ import {
 } from '../brain/store.js';
 import { searchMemory } from '../memory/indexer.js';
 import type { CapabilityHandler, CapabilityResult, ExecutionScope } from '../agent/types.js';
+import { localDate } from '../local-date.js';
 
 interface MemoryRecallInput {
   query: string;
@@ -96,7 +97,7 @@ export const memoryRecallCapability: CapabilityHandler = {
         lines.push(`aka: ${hit.aliases.join(', ')}`);
       }
       lines.push(
-        `_referenced ${hit.reference_count}×, last seen ${new Date(hit.updated_at).toISOString().slice(0, 10)}_`,
+        `_referenced ${hit.reference_count}×, last seen ${localDate(new Date(hit.updated_at))}_`,
       );
 
       const obs = getEntityObservations(hit.id)

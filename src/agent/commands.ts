@@ -27,6 +27,7 @@ import type { Registry } from '../skills/registry.js';
 import { matchSkill } from '../skills/invoke.js';
 import type { ParsedSkill } from '../skills/types.js';
 import { sanitizeSubprocessEnv } from '../tools/subprocess-env.js';
+import { withCurrentDate } from './context.js';
 
 type EventEmitter = (event: StreamEvent) => void;
 
@@ -452,7 +453,7 @@ const DIRECT_COMMANDS: Record<string, (ctx: CommandContext) => Promise<void> | v
     emitDone(ctx);
   },
   '/dump': (ctx) => {
-    const instructions = ctx.config.systemInstructions;
+    const instructions = withCurrentDate(ctx.config.systemInstructions);
     const joined = instructions.join('\n\n---\n\n');
     ctx.onEvent({ kind: 'text_delta', text:
       `**System Prompt** (${instructions.length} section${instructions.length !== 1 ? 's' : ''}):\n\n` +

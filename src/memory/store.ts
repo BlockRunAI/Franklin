@@ -25,6 +25,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { BLOCKRUN_DIR } from '../config.js';
 import { sanitizeSubprocessEnv } from '../tools/subprocess-env.js';
+import { localDate } from '../local-date.js';
 
 export function memoryEnabled(): boolean {
   return process.env.FRANKLIN_MEMORY !== '0';
@@ -118,7 +119,7 @@ function appendToFile(filePath: string, text: string): void {
  */
 export function appendUnderHeading(filePath: string, heading: string, note: string): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = localDate();
   const line = `- (${stamp}) ${note.trim()}`;
   let content = '';
   try {
@@ -143,7 +144,7 @@ export function appendUnderHeading(filePath: string, heading: string, note: stri
 
 /** Dated session log path for today. */
 export function sessionLogPath(workDir: string, sessionId: string): string {
-  const day = new Date().toISOString().slice(0, 10);
+  const day = localDate();
   return path.join(sessionLogsDir(workDir), `${day}-${sessionId.slice(0, 8)}.md`);
 }
 

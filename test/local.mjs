@@ -13679,3 +13679,121 @@ test('system prompt and WebSearch give the model the local date, not the UTC one
     rmSync(fakeHome, { recursive: true, force: true });
   }
 });
+
+// Shared by the prompt-date tests below: run `body` in a child process whose
+// clock starts at `start` and moves when the script assigns globalThis.__now,
+// with TZ pinned and a throwaway home so nothing touches ~/.blockrun.
+function runWithClock(body, { start, tz = 'America/New_York' }) {
+  const fakeHome = mkdtempSync(join(tmpdir(), 'franklin-clock-home-'));
+  const script = `
+    const RealDate = Date;
+    globalThis.__now = RealDate.parse(${JSON.stringify(start)});
+    globalThis.Date = class extends RealDate {
+      constructor(...args) { super(...(args.length ? args : [globalThis.__now])); }
+      static now() { return globalThis.__now; }
+    };
+    const DAY = 86_400_000;
+    ${body}
+  `;
+  try {
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      encoding: 'utf-8',
+      env: { ...process.env, TZ: tz, HOME: fakeHome, USERPROFILE: fakeHome, FRANKLIN_NO_PERSIST: '1' },
+    });
+    return JSON.parse(out.trim().split('\n').pop());
+  } finally {
+    rmSync(fakeHome, { recursive: true, force: true });
+  }
+}
+
+test('a long-running process gives new sessions and WebSearch the current date', () => {
+  const result = runWithClock(`
+    const { assembleInstructions } = await import('./dist/agent/context.js');
+    const { webSearchCapability } = await import('./dist/tools/websearch.js');
+    const date = () => assembleInstructions(process.cwd(), 'm').join('\\n').match(/^- Date: (.*)$/m)[1];
+    const month = () => webSearchCapability.spec.description.match(/current date is (.*)\\. Use/)[1];
+    const first = { date: date(), month: month() };
+    globalThis.__now += 3 * DAY;
+    console.log(JSON.stringify({ first, later: { date: date(), month: month() } }));
+  `, { start: '2026-01-30T15:00:00Z' });
+  assert.deepEqual(result, {
+    first: { date: '2026-01-30 (America/New_York; UTC date 2026-01-30)', month: '2026-01 (January 2026)' },
+    later: { date: '2026-02-02 (America/New_York; UTC date 2026-02-02)', month: '2026-02 (February 2026)' },
+  });
+});
+
+test('withCurrentDate refreshes only the Environment date line', async () => {
+  const { withCurrentDate } = await import('../dist/agent/context.js');
+  const parts = [
+    'core rules',
+    '# Environment\n- Platform: darwin\n- Date: 2020-01-01 (UTC; UTC date 2020-01-01)\n- Shell: zsh',
+    '# Memory\n- Date: 2020-01-01 is a note the user wrote and must stay as written',
+  ];
+  const now = new Date('2026-06-15T12:00:00Z');
+  const out = withCurrentDate(parts, now);
+  assert.notEqual(out, parts, 'returns a new array; config.systemInstructions is never mutated');
+  assert.equal(parts[1].includes('2020-01-01'), true);
+  assert.equal(out[0], parts[0]);
+  assert.equal(out[2], parts[2]);
+  assert.match(out[1], /^- Date: \d{4}-\d{2}-\d{2} \(.+; UTC date 2026-06-15\)$/m);
+  assert.match(out[1], /- Platform: darwin\n- Date: .*\n- Shell: zsh$/);
+  assert.deepEqual(withCurrentDate(['no environment here'], now), ['no environment here']);
+});
+
+test('a session that runs past midnight tells the model the new date on its next turn', { timeout: 20_000 }, () => {
+  const result = runWithClock(`
+    const { createServer } = await import('node:http');
+    const { interactiveSession } = await import('./dist/agent/loop.js');
+    const { assembleInstructions } = await import('./dist/agent/context.js');
+    const systems = [];
+    const server = createServer(async (req, res) => {
+      let raw = '';
+      for await (const chunk of req) raw += chunk;
+      const sys = JSON.parse(raw).system;
+      systems.push(Array.isArray(sys) ? sys.map(b => b.text).join('\\n') : String(sys));
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const send = (event, data) => res.write('event: ' + event + '\\ndata: ' + JSON.stringify(data) + '\\n\\n');
+      send('message_start', { message: { usage: { input_tokens: 5, output_tokens: 0 } } });
+      send('content_block_start', { content_block: { type: 'text', text: '' } });
+      send('content_block_delta', { delta: { type: 'text_delta', text: 'ok' } });
+      send('content_block_stop', {});
+      send('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } });
+      send('message_stop', {});
+      res.end('data: [DONE]\\n\\n');
+    });
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+    let turn = 0;
+    await interactiveSession({
+      model: 'zai/glm-5.1',
+      apiUrl: 'http://127.0.0.1:' + server.address().port,
+      chain: 'base',
+      systemInstructions: assembleInstructions(process.cwd(), 'zai/glm-5.1'),
+      capabilities: [],
+      workingDir: process.cwd(),
+      permissionMode: 'trust',
+    }, async () => {
+      turn++;
+      if (turn === 2) globalThis.__now += DAY;
+      return turn <= 2 ? 'hello' : null;
+    }, () => {});
+    server.close();
+    console.log(JSON.stringify(systems.map(s => s.match(/^- Date: (\\S+)/m)?.[1])));
+  `, { start: '2026-03-10T20:00:00Z' });
+  assert.deepEqual(result, ['2026-03-10', '2026-03-11']);
+});
+
+test('memory notes and session logs are stamped with the local date', () => {
+  const result = runWithClock(`
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const { appendUnderHeading, sessionLogPath } = await import('./dist/memory/store.js');
+    const file = path.join(os.homedir(), 'notes.md');
+    appendUnderHeading(file, 'Facts', 'BTC note');
+    console.log(JSON.stringify({
+      note: fs.readFileSync(file, 'utf-8').trim().split('\\n').pop(),
+      log: path.basename(sessionLogPath(os.homedir(), 'abcdef1234567890')),
+    }));
+  `, { start: '2026-02-01T02:00:00Z' });
+  assert.deepEqual(result, { note: '- (2026-01-31) BTC note', log: '2026-01-31-abcdef12.md' });
+});
