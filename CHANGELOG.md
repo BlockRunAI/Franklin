@@ -1,5 +1,16 @@
 # Changelog
 
+## Franklin Agent 3.49.41 — the agent knows your local date
+
+- **Franklin uses your local date, not UTC's.** In the evening west of UTC the
+  agent was told it was already tomorrow, and in the early morning east of UTC
+  that it was still yesterday. WebSearch could also pair the wrong month
+  number with the month name around a month boundary (#287, @pcbeingused33).
+  Thank you!
+- **The date names its time zone and the UTC day.** Prediction-market close
+  dates are bare UTC dates, so the agent sees both and can tell a market that
+  closes tonight from one that closes tomorrow (#288).
+
 ## Franklin Agent 3.49.40 — proxy usage stats, reliable stream timeouts, readable transparent uploads
 
 Three fixes that started with @pcbeingused33. Thank you!
