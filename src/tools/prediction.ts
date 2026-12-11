@@ -252,8 +252,17 @@ export function marketTimeLabel(value: unknown): string {
   if (typeof value === 'number') return (Number.isFinite(value) && fromNumber(value)) || String(value);
   const text = String(value ?? '').trim();
   if (/^\d{9,19}$/.test(text)) return fromNumber(Number(text)) ?? text;
+  // Date.parse rolls an impossible day forward (Feb 30 -> Mar 2), which would
+  // show bad upstream data as a plausible close time; reject it instead.
+  const realCalendar = (day: string, time = '00:00'): boolean => {
+    const [y, mo, d] = day.split('-').map(Number);
+    const [h, mi] = time.split(':').map(Number);
+    const t = new Date(Date.UTC(y, mo - 1, d, h, mi));
+    return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d
+      && t.getUTCHours() === h && t.getUTCMinutes() === mi;
+  };
   const zoned = text.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|UTC|GMT|[+-]\d{2}(?::?\d{2})?)$/i);
-  if (zoned) {
+  if (zoned && realCalendar(zoned[1], zoned[2])) {
     const [, day, time, zone] = zoned;
     const offset = /^(z|utc|gmt)$/i.test(zone) ? 'Z'
       : /^[+-]\d{2}$/.test(zone) ? `${zone}:00`
@@ -262,7 +271,7 @@ export function marketTimeLabel(value: unknown): string {
     if (label) return label;
   }
   const local = text.match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?)?$/);
-  if (local) return local[2] ? `${local[1]} ${local[2]}` : local[1];
+  if (local && realCalendar(local[1], local[2])) return local[2] ? `${local[1]} ${local[2]}` : local[1];
   // Unrecognised: show it whole rather than cut a zone off it.
   return text.slice(0, 40);
 }
