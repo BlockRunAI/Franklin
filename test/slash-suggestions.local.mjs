@@ -191,6 +191,9 @@ test('/help in the terminal and in other hosts is built from the same catalogue'
   assert.match(note, /\/explain <file>\s+Explain a file or code/);
   assert.match(note, /\/btc-brief\s+Morning BTC brief/);
   assert.ok(note.indexOf('/wallet') < note.indexOf('/commit'), 'money before git');
+  assert.match(note, /\/goal \[objective \| status \| pause \| resume \| clear\]\s+Start/, 'usage hints survive');
+  const long = strip(buildHelpNote(slashCommandSections([{ name: 'polymarket-whale-tracker-daily-brief', description: 'Track whales' }])));
+  assert.match(long, /\/polymarket-whale-tracker-daily-brief Track whales/, 'a long name keeps a space before its description');
 
   const events = [];
   const registry = { list: () => [{ skill: { name: 'btc-brief', description: 'Morning BTC brief' } }] };
@@ -201,6 +204,7 @@ test('/help in the terminal and in other hosts is built from the same catalogue'
   const text = events.filter((e) => e.kind === 'text_delta').map((e) => e.text).join('');
   for (const c of listSlashCommands(skills)) assert.ok(text.includes(c.command), `host /help lists ${c.command}`);
   assert.match(text, /\*\*Skills:\*\*\n\s+\/btc-brief\s+Morning BTC brief/);
+  assert.match(text, /\/loop <interval> <prompt> \| list \| cancel <id>/, 'host /help keeps usage hints');
 });
 
 test('market end and close times reach the model labelled UTC, with the time', async () => {
@@ -215,6 +219,16 @@ test('market end and close times reach the model labelled UTC, with the time', a
   assert.equal(marketTimeLabel('2027-01-01'), '2027-01-01');
   assert.equal(marketTimeLabel('2027-01-01T04:59:00'), '2027-01-01 04:59');
   assert.equal(marketTimeLabel('soon'), 'soon');
+  // Other zoned forms convert; a zone is never dropped.
+  assert.equal(marketTimeLabel('2027-01-01 00:00:00-05:00'), '2027-01-01 05:00 UTC');
+  assert.equal(marketTimeLabel('2027-01-01T05:00:00+00'), '2027-01-01 05:00 UTC');
+  assert.equal(marketTimeLabel('2027-01-01 05:00 UTC'), '2027-01-01 05:00 UTC');
+  assert.equal(marketTimeLabel('2027-01-01T05:00:00 EST'), '2027-01-01T05:00:00 EST', 'unknown zone: shown whole');
+  // Bad numbers never throw and never become a nonsense year.
+  assert.equal(marketTimeLabel(1798779540000000), '2027-01-01 04:59 UTC', 'microseconds');
+  assert.equal(marketTimeLabel(1.7e30), '1.7e+30');
+  assert.equal(marketTimeLabel(Number.NaN), 'NaN');
+  assert.equal(marketTimeLabel(42), '42');
 
   const fs = await import('node:fs');
   const src = fs.readFileSync(new URL('../dist/tools/prediction.js', import.meta.url), 'utf8');

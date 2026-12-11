@@ -248,7 +248,7 @@ const DIRECT_COMMANDS: Record<string, (ctx: CommandContext) => Promise<void> | v
       : [];
     const lines = slashCommandSections(skills).map(section => section.title === 'Skills'
       ? `  **Skills:**\n${section.entries.map(e => `    ${e.command.padEnd(23)} ${e.description}`).join('\n')}`
-      : `  **${section.title}:** ${section.entries.map(e => (e.args ? `${e.command} ${e.args}` : e.command)).join(' ')}`);
+      : `  **${section.title}:** ${section.entries.map(e => (e.usage ? `${e.command} ${e.usage}` : e.command)).join(' · ')}`);
     ctx.onEvent({ kind: 'text_delta', text:
       `**Franklin Commands**\n\n${lines.join('\n')}\n` +
       (ultrathinkOn ? `\n  Ultrathink: ON\n` : '')
@@ -663,16 +663,18 @@ const GROUP_TITLES: Array<[CommandGroup, string]> = [
   ['git', 'Git'],
 ];
 
-const COMMAND_INFO: Record<string, { description: string; group: CommandGroup; args?: string }> = {
-  '/model': { description: 'Switch model, or open the picker', group: 'wallet' },
+// `args` names the argument a command cannot run without; `usage` is the
+// fuller form /help shows, optional parts in brackets.
+const COMMAND_INFO: Record<string, { description: string; group: CommandGroup; args?: string; usage?: string }> = {
+  '/model': { description: 'Switch model, or open the picker', group: 'wallet', usage: '[name]' },
   '/wallet': { description: 'Wallet address and balance', group: 'wallet' },
   '/cost': { description: 'What this session has cost', group: 'wallet' },
-  '/goal': { description: 'Start or manage a verified autonomous goal', group: 'autonomy' },
-  '/loop': { description: 'Run a prompt on a schedule', group: 'autonomy' },
-  '/market': { description: 'Browse and hire paid marketplace skills', group: 'autonomy' },
-  '/remember': { description: 'Save a note to workspace memory', group: 'memory' },
+  '/goal': { description: 'Start or manage a verified autonomous goal', group: 'autonomy', usage: '[objective | status | pause | resume | clear]' },
+  '/loop': { description: 'Run a prompt on a schedule', group: 'autonomy', usage: '<interval> <prompt> | list | cancel <id>' },
+  '/market': { description: 'Browse and hire paid marketplace skills', group: 'autonomy', usage: '[keyword | info <slug> | run <slug> <input>]' },
+  '/remember': { description: 'Save a note to workspace memory', group: 'memory', usage: '<note>' },
   '/brain': { description: 'Browse the knowledge graph', group: 'memory' },
-  '/learnings': { description: 'View or clear what Franklin learned about you', group: 'memory' },
+  '/learnings': { description: 'View or clear what Franklin learned about you', group: 'memory', usage: '[clear]' },
   '/flush': { description: "Save this session's durable learnings", group: 'memory' },
   '/dream': { description: 'Consolidate session logs into memory', group: 'memory' },
   '/help': { description: 'All commands and skills', group: 'session' },
@@ -680,10 +682,10 @@ const COMMAND_INFO: Record<string, { description: string; group: CommandGroup; a
   '/retry': { description: 'Resend the last prompt', group: 'session' },
   '/compact': { description: 'Compress conversation history', group: 'session' },
   '/sessions': { description: 'List saved sessions', group: 'session' },
-  '/resume': { description: 'Resume a saved session', group: 'session' },
-  '/session-search': { description: 'Search past sessions', group: 'session' },
+  '/resume': { description: 'Resume a saved session', group: 'session', usage: '[id]' },
+  '/session-search': { description: 'Search past sessions', group: 'session', usage: '<query>' },
   '/history': { description: 'Numbered exchanges in this session', group: 'session' },
-  '/delete': { description: 'Remove exchanges from this session', group: 'session' },
+  '/delete': { description: 'Remove exchanges from this session', group: 'session', usage: '<exchange>' },
   '/transcript': { description: 'Full, untruncated transcript', group: 'session' },
   '/context': { description: 'Model, tokens and mode for this session', group: 'session' },
   '/tokens': { description: 'Context window usage', group: 'session' },
@@ -694,9 +696,9 @@ const COMMAND_INFO: Record<string, { description: string; group: CommandGroup; a
   '/ultraplan': { description: 'Write a detailed plan before acting', group: 'reasoning' },
   '/execute': { description: 'Leave plan mode', group: 'reasoning' },
   '/noplan': { description: 'Turn off plan-then-execute', group: 'reasoning' },
-  '/ultrathink': { description: 'Toggle deep reasoning, or ask one question', group: 'reasoning' },
-  '/moa': { description: 'Ask several models and combine the answers', group: 'reasoning' },
-  '/insights': { description: 'Usage insights', group: 'system' },
+  '/ultrathink': { description: 'Toggle deep reasoning, or ask one question', group: 'reasoning', usage: '[question]' },
+  '/moa': { description: 'Ask several models and combine the answers', group: 'reasoning', usage: '[question]' },
+  '/insights': { description: 'Usage insights', group: 'system', usage: '[--days N]' },
   '/failures': { description: 'Recent tool and model failures', group: 'system' },
   '/mcp': { description: 'MCP servers and tools', group: 'system' },
   '/doctor': { description: 'Diagnose setup problems', group: 'system' },
@@ -729,7 +731,7 @@ const COMMAND_INFO: Record<string, { description: string; group: CommandGroup; a
   '/status': { description: 'Git status', group: 'git' },
   '/diff': { description: 'Git diff', group: 'git' },
   '/log': { description: 'Recent commits', group: 'git' },
-  '/branch': { description: 'Show or switch branches', group: 'git' },
+  '/branch': { description: 'Show or switch branches', group: 'git', usage: '[name]' },
   '/stash': { description: 'Stash changes', group: 'git' },
   '/unstash': { description: 'Reapply stashed changes', group: 'git' },
 };
@@ -763,6 +765,8 @@ export interface SlashCommandEntry {
   description: string;
   /** Argument hint, set when the command does nothing without one. */
   args?: string;
+  /** Usage shown by /help (required or optional arguments). */
+  usage?: string;
   /** Coding and git macros sort after everything else. */
   code: boolean;
   skill: boolean;
@@ -798,6 +802,8 @@ export function slashCommandSections(skills: readonly SlashSkillInfo[] = []): Sl
         command,
         description: info.description,
         ...(needsArgs.has(command) ? { args: info.args ?? '<argument>' } : {}),
+        ...(info.usage ?? (needsArgs.has(command) ? info.args ?? '<argument>' : undefined)
+          ? { usage: info.usage ?? info.args ?? '<argument>' } : {}),
         code: group === 'code' || group === 'git',
         skill: false,
       }));
