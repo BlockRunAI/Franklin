@@ -807,10 +807,13 @@ export function listSlashCommands(skills: readonly SlashSkillInfo[] = []): Slash
   return [...entries.filter(e => !e.code), ...skillEntries, ...entries.filter(e => e.code)];
 }
 
-/** True when `token` (e.g. `/wallet`) already names a command or skill. */
+/**
+ * True when `token` (e.g. `/wallet`) already names a command or skill.
+ * Built-ins ignore case (the UI lower-cases them); skills dispatch by their
+ * exact name, so they are compared as typed.
+ */
 export function isKnownSlashCommand(token: string, skills: readonly SlashSkillInfo[] = []): boolean {
-  const name = token.toLowerCase();
-  return builtInSlashCommandNames().includes(name) || skills.some(s => `/${s.name}` === name);
+  return builtInSlashCommandNames().includes(token.toLowerCase()) || skills.some(s => `/${s.name}` === token);
 }
 
 // ─── Main dispatch ────────────────────────────────────────────────────────

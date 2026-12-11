@@ -6,7 +6,7 @@
 import type { SlashCommandEntry } from '../agent/commands.js';
 
 export interface SlashMenu {
-  /** The `/token` being typed, lower-cased. */
+  /** The `/token` being typed, in the case it was typed. */
   token: string;
   items: SlashCommandEntry[];
   /**
@@ -26,18 +26,21 @@ export const SLASH_MENU_ROWS = 6;
 export function slashMenu(input: string, commands: readonly SlashCommandEntry[]): SlashMenu | null {
   const trimmed = input.trimStart();
   if (!trimmed.startsWith('/')) return null;
-  const token = trimmed.split(/\s/, 1)[0].toLowerCase();
+  const token = trimmed.split(/\s/, 1)[0];
   // Once arguments start the command is chosen; don't cover what they type.
   if (trimmed.length > token.length) return null;
 
-  const byPrefix = commands.filter(c => c.command.startsWith(token));
+  // Matching ignores case, but the exact match does not: skills dispatch by
+  // their exact name, so `/Do` must stay `/Do`, not become `/doctor`.
+  const lower = token.toLowerCase();
+  const byPrefix = commands.filter(c => c.command.toLowerCase().startsWith(lower));
   if (byPrefix.length > 0) {
     // An exact match leads, so the default highlight is what was typed.
     const exact = byPrefix.filter(c => c.command === token);
     return { token, items: [...exact, ...byPrefix.filter(c => c.command !== token)], prefix: true };
   }
-  const needle = token.slice(1);
-  const bySubstring = needle ? commands.filter(c => c.command.includes(needle)) : [];
+  const needle = lower.slice(1);
+  const bySubstring = needle ? commands.filter(c => c.command.toLowerCase().includes(needle)) : [];
   return bySubstring.length > 0 ? { token, items: bySubstring, prefix: false } : null;
 }
 
@@ -68,7 +71,7 @@ export function resolveSlashSubmit(
   const { menu, menuVisible, selectedIndex, isKnown } = opts;
   const asTyped: SlashSubmit = { kind: 'submit', text: submitted };
   if (!menu || !menuVisible || !menu.prefix) return asTyped;
-  if (submitted.toLowerCase() !== menu.token) return asTyped;
+  if (submitted !== menu.token) return asTyped;
   if (selectedIndex === 0 && isKnown(menu.token)) return asTyped;
   const chosen = menu.items[selectedIndex];
   if (!chosen) return asTyped;
