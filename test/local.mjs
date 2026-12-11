@@ -13647,6 +13647,9 @@ test('proxy non-streaming JSON response records usage in stats and audit', async
 
 test('system prompt and WebSearch give the model the local date, not the UTC one', async () => {
   const { execFileSync } = await import('node:child_process');
+  // assembleInstructions() decays and rewrites ~/.blockrun/learnings.jsonl, so
+  // the child gets a throwaway home rather than the developer's real one.
+  const fakeHome = mkdtempSync(join(tmpdir(), 'franklin-local-date-home-'));
   // 2026-02-01T02:00Z is still Jan 31 at UTC-5. A child process lets us pin
   // TZ and the clock before the modules (and tool descriptions) load.
   const script = `
@@ -13663,12 +13666,16 @@ test('system prompt and WebSearch give the model the local date, not the UTC one
       search: webSearchCapability.spec.description.match(/current date is (.*)\\. Use/)[1],
     }));
   `;
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
-    encoding: 'utf-8',
-    env: { ...process.env, TZ: 'America/New_York' },
-  });
-  assert.deepEqual(JSON.parse(out.trim().split('\n').pop()), {
-    env: '2026-01-31',
-    search: '2026-01 (January 2026)',
-  });
+  try {
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      encoding: 'utf-8',
+      env: { ...process.env, TZ: 'America/New_York', HOME: fakeHome, USERPROFILE: fakeHome },
+    });
+    assert.deepEqual(JSON.parse(out.trim().split('\n').pop()), {
+      env: '2026-01-31 (America/New_York; UTC date 2026-02-01)',
+      search: '2026-01 (January 2026)',
+    });
+  } finally {
+    rmSync(fakeHome, { recursive: true, force: true });
+  }
 });
