@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { builtInSlashCommandNames, listSlashCommands, isKnownSlashCommand } = await import('../dist/agent/commands.js');
+const { builtInSlashCommandNames, listSlashCommands, isKnownSlashCommand, isSkillSlashCommand } = await import('../dist/agent/commands.js');
 const { slashMenu, resolveSlashSubmit, slashMenuWindowStart } = await import('../dist/ui/slash-suggestions.js');
 
 const ALIASES = ['/models', '/balance', '/usage', '/ssearch', '/quit'];
@@ -18,6 +18,7 @@ const enter = (typed, { skills = [], visible = true, index = 0 } = {}) => {
     menuVisible: visible,
     selectedIndex: index,
     isKnown: (token) => isKnownSlashCommand(token, skills),
+    isSkill: (token) => isSkillSlashCommand(token, skills),
   });
   // 'complete:' marks text put back in the composer rather than sent.
   return result.kind === 'submit' ? result.text : `complete:${result.text}`;
@@ -108,6 +109,8 @@ test('a skill whose name prefixes a built-in runs itself unless the user picks a
   assert.equal(enter('/MOD'), '/model', 'built-ins still match in any case');
   assert.equal(enter('/AUTO'), '/auto', 'a built-in typed in full in another case is sent by its real name');
   assert.equal(enter('/EXPLAIN'), 'complete:/explain ');
+  assert.equal(enter('/COMMIT', { skills: [{ name: 'COMMIT', description: 'x', hidden: true }] }), '/COMMIT',
+    'an exact hidden skill wins over canonicalizing a built-in');
   const hidden = [{ name: 'mod', description: 'x', hidden: true }];
   assert.equal(slashMenu('/mod', listSlashCommands(hidden)).items[0].command, '/model');
   assert.equal(enter('/mod', { skills: hidden }), '/mod');
