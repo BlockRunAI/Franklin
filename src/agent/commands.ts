@@ -797,7 +797,13 @@ export function listSlashCommands(skills: readonly SlashSkillInfo[] = []): Slash
   }));
   const skillEntries = skills
     .filter(s => !s.hidden && !builtIns.has(`/${s.name}`))
-    .map(s => ({ command: `/${s.name}`, description: s.description, code: false, skill: true }));
+    // Skill descriptions can be multi-line YAML; the menu gives each one row.
+    .map(s => ({
+      command: `/${s.name}`,
+      description: s.description.replace(/\s+/g, ' ').trim(),
+      code: false,
+      skill: true,
+    }));
   return [...entries.filter(e => !e.code), ...skillEntries, ...entries.filter(e => e.code)];
 }
 
