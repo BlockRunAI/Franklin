@@ -1,6 +1,7 @@
 /** Desktop image integration: real serve socket + agent loop, fake loopback
  * gateway only. A child process gets a disposable HOME/USERPROFILE and no
  * inherited credentials. No live wallet, account, model or service is used. */
+import './isolated-home.mjs';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';

@@ -2,6 +2,7 @@
  * Transcript viewport + resume transcript (interactive Ink UI).
  * Pure functions only — no terminal, no network.
  */
+import './isolated-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stripVTControlCharacters as plain } from 'node:util';

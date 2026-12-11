@@ -1,3 +1,4 @@
+import './isolated-home.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { desktopInput } from '../dist/serve/desktop-input.js';

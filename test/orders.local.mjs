@@ -5,6 +5,7 @@
  * CLOB client module is replaced at the import boundary.
  */
 
+import './isolated-home.mjs';
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

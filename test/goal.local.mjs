@@ -4,6 +4,7 @@
  * model client), strategist triggering, and claim processing. No network.
  */
 
+import './isolated-home.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -12,6 +12,7 @@
  * These tests stub fetch with the real top-level shape and assert the data
  * is surfaced, plus a legacy data-wrapped envelope for backward-compat.
  */
+import './isolated-home.mjs';
 process.env.FRANKLIN_NO_AUDIT = '1';
 process.env.FRANKLIN_NO_PERSIST = '1';
 

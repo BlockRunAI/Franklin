@@ -4,6 +4,7 @@
  * (src/monitors/registry.ts). No network, no wallet, temp HOME.
  */
 
+import './isolated-home.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

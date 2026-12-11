@@ -6,6 +6,7 @@
  * It must never see the developer's real ~/.blockrun.
  */
 
+import './isolated-home.mjs';
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';

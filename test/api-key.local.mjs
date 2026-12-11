@@ -7,6 +7,7 @@
  * suite would read and write the developer's real ~/.blockrun.
  */
 
+import './isolated-home.mjs';
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

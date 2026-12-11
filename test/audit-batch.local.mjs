@@ -4,6 +4,7 @@
  *  - image budget: caller-resolved cost closes the static-table $0 bypass
  *  - atomic persistence: in-place swap, .bak snapshot, .bak recovery on corruption
  */
+import './isolated-home.mjs';
 process.env.FRANKLIN_NO_AUDIT = '1';
 process.env.FRANKLIN_NO_PERSIST = '1';
 

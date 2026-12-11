@@ -2,6 +2,7 @@
  * Slash-command menu: the catalogue in src/agent/commands.ts and the rules in
  * src/ui/slash-suggestions.ts for what shows and what Enter runs.
  */
+import './isolated-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -44,7 +45,7 @@ test('a bare slash leads with money and autonomy; coding and git come last', () 
   assert.deepEqual(names(slashMenu('/pu', commands)), ['/push'], 'coding commands still match when typed');
 });
 
-test('installed skills are listed after the core commands and before the coding macros', () => {
+test('installed skills are listed right after the memory commands', () => {
   const skills = [
     { name: 'btc-brief', description: 'Morning BTC brief' },
     { name: 'secret-skill', description: 'hidden', hidden: true },
@@ -53,7 +54,7 @@ test('installed skills are listed after the core commands and before the coding 
   ];
   const list = listSlashCommands(skills);
   const at = (name) => list.findIndex((c) => c.command === name);
-  assert.ok(at('/btc-brief') > at('/exit') && at('/btc-brief') < at('/commit'));
+  assert.ok(at('/btc-brief') > at('/dream') && at('/btc-brief') < at('/help'));
   assert.equal(list[at('/btc-brief')].skill, true);
   assert.equal(at('/secret-skill'), -1, 'hidden skills run when typed but are not listed');
   assert.equal(list.filter((c) => c.command === '/wallet').length, 1, 'a built-in wins over a same-named skill');
@@ -174,4 +175,49 @@ test('a command that needs an argument is completed into the composer, and a bar
     const text = events.filter((e) => e.kind === 'text_delta').map((e) => e.text).join('');
     assert.match(text, new RegExp(`^Usage: \\${name} <`), `${name} prints usage, not "Unknown command"`);
   }
+});
+
+test('/help in the terminal and in other hosts is built from the same catalogue', async () => {
+  const { slashCommandSections, handleSlashCommand } = await import('../dist/agent/commands.js');
+  const { buildHelpNote } = await import('../dist/ui/app.js');
+  const strip = (t) => t.replace(/\x1b\[[0-9;]*m/g, '');
+  const skills = [{ name: 'btc-brief', description: 'Morning BTC brief' }];
+  const sections = slashCommandSections(skills);
+  assert.deepEqual(sections.map((s) => s.title),
+    ['Wallet & models', 'Autonomy & market', 'Memory', 'Skills', 'Session', 'Routing & reasoning', 'System', 'Coding', 'Git']);
+
+  const note = strip(buildHelpNote(sections));
+  for (const c of listSlashCommands(skills)) assert.ok(note.includes(c.command), `terminal /help lists ${c.command}`);
+  assert.match(note, /\/explain <file>\s+Explain a file or code/);
+  assert.match(note, /\/btc-brief\s+Morning BTC brief/);
+  assert.ok(note.indexOf('/wallet') < note.indexOf('/commit'), 'money before git');
+
+  const events = [];
+  const registry = { list: () => [{ skill: { name: 'btc-brief', description: 'Morning BTC brief' } }] };
+  await handleSlashCommand('/help', {
+    history: [], config: {}, client: null, sessionId: 'qa', skillRegistry: registry,
+    onEvent: (e) => events.push(e),
+  });
+  const text = events.filter((e) => e.kind === 'text_delta').map((e) => e.text).join('');
+  for (const c of listSlashCommands(skills)) assert.ok(text.includes(c.command), `host /help lists ${c.command}`);
+  assert.match(text, /\*\*Skills:\*\*\n\s+\/btc-brief\s+Morning BTC brief/);
+});
+
+test('market end and close times reach the model labelled UTC, with the time', async () => {
+  const { marketTimeLabel } = await import('../dist/tools/prediction.js');
+  assert.equal(marketTimeLabel('2027-01-01T04:59:00Z'), '2027-01-01 04:59 UTC');
+  assert.equal(marketTimeLabel('2026-12-31T23:30:00-05:00'), '2027-01-01 04:30 UTC');
+  assert.equal(marketTimeLabel('2026-12-31T23:30:00.000+0000'), '2026-12-31 23:30 UTC');
+  assert.equal(marketTimeLabel(1798779540), '2027-01-01 04:59 UTC', 'unix seconds');
+  assert.equal(marketTimeLabel(1798779540000), '2027-01-01 04:59 UTC', 'unix milliseconds');
+  assert.equal(marketTimeLabel('1798779540'), '2027-01-01 04:59 UTC');
+  // No zone given: shown as-is, never claimed to be UTC.
+  assert.equal(marketTimeLabel('2027-01-01'), '2027-01-01');
+  assert.equal(marketTimeLabel('2027-01-01T04:59:00'), '2027-01-01 04:59');
+  assert.equal(marketTimeLabel('soon'), 'soon');
+
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../dist/tools/prediction.js', import.meta.url), 'utf8');
+  assert.match(src, /ends \$\{marketTimeLabel\(end\)\}/, 'Polymarket listing uses the label');
+  assert.match(src, /closes \$\{marketTimeLabel\(m\.close_time\)\}/, 'Kalshi listing uses the label');
 });

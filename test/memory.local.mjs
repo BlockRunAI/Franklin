@@ -5,6 +5,7 @@
  * No network — the dream LLM call uses a fake client.
  */
 
+import './isolated-home.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

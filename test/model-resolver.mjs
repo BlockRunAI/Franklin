@@ -4,6 +4,7 @@
  *
  * Built into dist/ui/ by `tsc`.
  */
+import './isolated-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 

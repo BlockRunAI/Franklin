@@ -227,6 +227,32 @@ async function extractPaymentReq(response: Response): Promise<string | null> {
 
 // ─── Formatting helpers ────────────────────────────────────────────────────
 
+/**
+ * A market's end or close time for the model, labelled with its zone. The
+ * system prompt gives both the local and the UTC date; a bare
+ * `ends 2027-01-01` read on a New York evening looked like "tomorrow" for a
+ * market closing within hours. Zoned timestamps and unix times are shown in
+ * UTC with the time; a date with no zone, or anything unparseable, is shown
+ * as given rather than mislabelled.
+ */
+export function marketTimeLabel(value: unknown): string {
+  const asUtc = (ms: number) => {
+    const iso = new Date(ms).toISOString();
+    return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+  };
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    // Predexon sends unix seconds; accept milliseconds too.
+    return asUtc(value > 1e12 ? value : value * 1000);
+  }
+  const text = String(value ?? '').trim();
+  if (/^\d{9,13}$/.test(text)) return marketTimeLabel(Number(text));
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
+    const ms = Date.parse(text);
+    if (Number.isFinite(ms)) return asUtc(ms);
+  }
+  return text.replace('T', ' ').slice(0, 16);
+}
+
 function asNumber(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string' && value.trim() !== '') {
@@ -958,7 +984,7 @@ async function execute(input: Record<string, unknown>, ctx: ExecutionScope): Pro
           lines.push(
             `${i + 1}. **${m.title || m.question || m.market_slug || 'untitled'}**${cid}\n` +
             `   prices: ${yesPx} · vol: ${formatUsd(vol)} · liq: ${formatUsd(liq)}` +
-            (end ? ` · ends ${String(end).slice(0, 10)}` : '')
+            (end ? ` · ends ${marketTimeLabel(end)}` : '')
           );
         });
         lines.push('', receiptLine(0.001));
@@ -996,7 +1022,7 @@ async function execute(input: Record<string, unknown>, ctx: ExecutionScope): Pro
           lines.push(
             `${i + 1}. **${m.title || m.ticker || 'untitled'}**${ticker}\n` +
             `   yes ${yes} · vol: ${m.volume?.toLocaleString() ?? 'n/a'} · OI: ${m.open_interest?.toLocaleString() ?? 'n/a'}` +
-            (m.close_time ? ` · closes ${String(m.close_time).slice(0, 10)}` : '')
+            (m.close_time ? ` · closes ${marketTimeLabel(m.close_time)}` : '')
           );
         });
         lines.push('', receiptLine(0.001));
