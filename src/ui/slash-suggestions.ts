@@ -72,7 +72,17 @@ export function resolveSlashSubmit(
   const asTyped: SlashSubmit = { kind: 'submit', text: submitted };
   if (!menu || !menuVisible || !menu.prefix) return asTyped;
   if (submitted !== menu.token) return asTyped;
-  if (selectedIndex === 0 && isKnown(menu.token)) return asTyped;
+  const run = (entry: SlashCommandEntry): SlashSubmit => entry.args
+    ? { kind: 'complete', text: `${entry.command} ` }
+    : { kind: 'submit', text: entry.command };
+  if (selectedIndex === 0 && isKnown(menu.token)) {
+    // A skill runs by its exact name. A built-in typed in another case
+    // (`/AUTO`) is sent as its canonical name, since dispatch is
+    // case-sensitive and `/AUTO` would otherwise reach the model as a prompt.
+    if (menu.items.some(item => item.skill && item.command === menu.token)) return asTyped;
+    const builtIn = menu.items.find(item => !item.skill && item.command === menu.token.toLowerCase());
+    return builtIn ? run(builtIn) : asTyped;
+  }
   const chosen = menu.items[selectedIndex];
   if (!chosen) return asTyped;
   return chosen.args
