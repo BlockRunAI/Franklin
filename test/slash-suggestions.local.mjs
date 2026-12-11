@@ -48,6 +48,7 @@ test('installed skills are listed after the core commands and before the coding 
     { name: 'btc-brief', description: 'Morning BTC brief' },
     { name: 'secret-skill', description: 'hidden', hidden: true },
     { name: 'wallet', description: 'shadowed by the built-in' },
+    { name: 'multi', description: 'First line of a folded\nYAML description\n\n  with more' },
   ];
   const list = listSlashCommands(skills);
   const at = (name) => list.findIndex((c) => c.command === name);
@@ -56,6 +57,8 @@ test('installed skills are listed after the core commands and before the coding 
   assert.equal(at('/secret-skill'), -1, 'hidden skills run when typed but are not listed');
   assert.equal(list.filter((c) => c.command === '/wallet').length, 1, 'a built-in wins over a same-named skill');
   assert.equal(isKnownSlashCommand('/secret-skill', skills), true);
+  assert.equal(list[at('/multi')].description, 'First line of a folded YAML description with more',
+    'one menu row per skill: newlines would push the composer off screen');
 });
 
 test('the menu closes once arguments start and ignores text that is not a command', () => {
