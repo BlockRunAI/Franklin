@@ -243,32 +243,14 @@ const DIRECT_COMMANDS: Record<string, (ctx: CommandContext) => Promise<void> | v
   },
   '/help': (ctx) => {
     const ultrathinkOn = (ctx.config as { ultrathink?: boolean }).ultrathink;
-    let skillsBlock = '';
-    if (ctx.skillRegistry) {
-      const visible = ctx.skillRegistry
-        .list()
-        .filter((l) => !l.skill.disableModelInvocation && !l.skill.hidden);
-      if (visible.length > 0) {
-        skillsBlock =
-          `\n  **Skills:**\n` +
-          visible
-            .map((l) => `    /${l.skill.name.padEnd(22)} ${l.skill.description}`)
-            .join('\n') +
-          `\n`;
-      }
-    }
+    const skills = ctx.skillRegistry
+      ? ctx.skillRegistry.list().map(l => ({ name: l.skill.name, description: l.skill.description, hidden: l.skill.hidden }))
+      : [];
+    const lines = slashCommandSections(skills).map(section => section.title === 'Skills'
+      ? `  **Skills:**\n${section.entries.map(e => `    ${e.command.padEnd(23)} ${e.description}`).join('\n')}`
+      : `  **${section.title}:** ${section.entries.map(e => (e.args ? `${e.command} ${e.args}` : e.command)).join(' ')}`);
     ctx.onEvent({ kind: 'text_delta', text:
-      `**Franklin Commands**\n\n` +
-      `  **Autonomy:** /goal <objective> (verified autonomous goals) · /loop <interval> <prompt> (durable scheduler) · /goal status|pause|resume|clear\n` +
-      `  **Memory:** /remember <note> /flush /dream /brain /learnings\n` +
-      `  **Market:** /market [keyword] · /market info <slug> · /market run <slug> <input>\n` +
-      `  **Session:** /plan /ultraplan /execute /compact /retry /sessions /resume /session-search /context /tasks /history /transcript\n` +
-      `  **Power:** /ultrathink [query] /ultraplan /noplan /moa [query] /dump\n` +
-      `  **Info:** /model /auto /wallet /cost /tokens /mcp /doctor /version /bug /help\n` +
-      `  **Dev tools:** /commit /review /test /fix /debug /explain /search /find /refactor /doc\n` +
-      `  **Git:** /push /pr /undo /status /diff /log /branch /stash /unstash\n` +
-      `  **UI:** /clear /exit\n` +
-      skillsBlock +
+      `**Franklin Commands**\n\n${lines.join('\n')}\n` +
       (ultrathinkOn ? `\n  Ultrathink: ON\n` : '')
     });
     emitDone(ctx);
@@ -667,47 +649,61 @@ const COMMAND_ALIASES: Record<string, string> = {
  * coding and git macros come last: they still match when typed, but never
  * fill the first screen of a bare `/`.
  */
-const COMMAND_INFO: Record<string, { description: string; group: 'core' | 'code'; args?: string }> = {
-  '/model': { description: 'Switch model, or open the picker', group: 'core' },
-  '/wallet': { description: 'Wallet address and balance', group: 'core' },
-  '/cost': { description: 'What this session has cost', group: 'core' },
-  '/goal': { description: 'Start or manage a verified autonomous goal', group: 'core' },
-  '/loop': { description: 'Run a prompt on a schedule', group: 'core' },
-  '/market': { description: 'Browse and hire paid marketplace skills', group: 'core' },
-  '/remember': { description: 'Save a note to workspace memory', group: 'core' },
-  '/brain': { description: 'Browse the knowledge graph', group: 'core' },
-  '/learnings': { description: 'View or clear what Franklin learned about you', group: 'core' },
-  '/flush': { description: "Save this session's durable learnings", group: 'core' },
-  '/dream': { description: 'Consolidate session logs into memory', group: 'core' },
-  '/help': { description: 'All commands and skills', group: 'core' },
-  '/clear': { description: 'Clear the conversation', group: 'core' },
-  '/retry': { description: 'Resend the last prompt', group: 'core' },
-  '/compact': { description: 'Compress conversation history', group: 'core' },
-  '/sessions': { description: 'List saved sessions', group: 'core' },
-  '/resume': { description: 'Resume a saved session', group: 'core' },
-  '/session-search': { description: 'Search past sessions', group: 'core' },
-  '/history': { description: 'Numbered exchanges in this session', group: 'core' },
-  '/delete': { description: 'Remove exchanges from this session', group: 'core' },
-  '/transcript': { description: 'Full, untruncated transcript', group: 'core' },
-  '/context': { description: 'Model, tokens and mode for this session', group: 'core' },
-  '/tokens': { description: 'Context window usage', group: 'core' },
-  '/tasks': { description: 'List current tasks', group: 'core' },
-  '/dump': { description: 'Show the system prompt', group: 'core' },
-  '/auto': { description: 'Go back to automatic model routing', group: 'core' },
-  '/plan': { description: 'Plan mode: read-only tools', group: 'core' },
-  '/ultraplan': { description: 'Write a detailed plan before acting', group: 'core' },
-  '/execute': { description: 'Leave plan mode', group: 'core' },
-  '/noplan': { description: 'Turn off plan-then-execute', group: 'core' },
-  '/ultrathink': { description: 'Toggle deep reasoning, or ask one question', group: 'core' },
-  '/moa': { description: 'Ask several models and combine the answers', group: 'core' },
-  '/insights': { description: 'Usage insights', group: 'core' },
-  '/failures': { description: 'Recent tool and model failures', group: 'core' },
-  '/mcp': { description: 'MCP servers and tools', group: 'core' },
-  '/doctor': { description: 'Diagnose setup problems', group: 'core' },
-  '/version': { description: 'Franklin version', group: 'core' },
-  '/bug': { description: 'Report a bug', group: 'core' },
-  '/vim': { description: 'Toggle Vim input mode', group: 'core' },
-  '/exit': { description: 'Quit Franklin', group: 'core' },
+type CommandGroup = 'wallet' | 'autonomy' | 'memory' | 'session' | 'reasoning' | 'system' | 'code' | 'git';
+
+/** Section titles, in menu and /help order. Installed skills follow `memory`. */
+const GROUP_TITLES: Array<[CommandGroup, string]> = [
+  ['wallet', 'Wallet & models'],
+  ['autonomy', 'Autonomy & market'],
+  ['memory', 'Memory'],
+  ['session', 'Session'],
+  ['reasoning', 'Routing & reasoning'],
+  ['system', 'System'],
+  ['code', 'Coding'],
+  ['git', 'Git'],
+];
+
+const COMMAND_INFO: Record<string, { description: string; group: CommandGroup; args?: string }> = {
+  '/model': { description: 'Switch model, or open the picker', group: 'wallet' },
+  '/wallet': { description: 'Wallet address and balance', group: 'wallet' },
+  '/cost': { description: 'What this session has cost', group: 'wallet' },
+  '/goal': { description: 'Start or manage a verified autonomous goal', group: 'autonomy' },
+  '/loop': { description: 'Run a prompt on a schedule', group: 'autonomy' },
+  '/market': { description: 'Browse and hire paid marketplace skills', group: 'autonomy' },
+  '/remember': { description: 'Save a note to workspace memory', group: 'memory' },
+  '/brain': { description: 'Browse the knowledge graph', group: 'memory' },
+  '/learnings': { description: 'View or clear what Franklin learned about you', group: 'memory' },
+  '/flush': { description: "Save this session's durable learnings", group: 'memory' },
+  '/dream': { description: 'Consolidate session logs into memory', group: 'memory' },
+  '/help': { description: 'All commands and skills', group: 'session' },
+  '/clear': { description: 'Clear the conversation', group: 'session' },
+  '/retry': { description: 'Resend the last prompt', group: 'session' },
+  '/compact': { description: 'Compress conversation history', group: 'session' },
+  '/sessions': { description: 'List saved sessions', group: 'session' },
+  '/resume': { description: 'Resume a saved session', group: 'session' },
+  '/session-search': { description: 'Search past sessions', group: 'session' },
+  '/history': { description: 'Numbered exchanges in this session', group: 'session' },
+  '/delete': { description: 'Remove exchanges from this session', group: 'session' },
+  '/transcript': { description: 'Full, untruncated transcript', group: 'session' },
+  '/context': { description: 'Model, tokens and mode for this session', group: 'session' },
+  '/tokens': { description: 'Context window usage', group: 'session' },
+  '/tasks': { description: 'List current tasks', group: 'session' },
+  '/dump': { description: 'Show the system prompt', group: 'session' },
+  '/auto': { description: 'Go back to automatic model routing', group: 'reasoning' },
+  '/plan': { description: 'Plan mode: read-only tools', group: 'reasoning' },
+  '/ultraplan': { description: 'Write a detailed plan before acting', group: 'reasoning' },
+  '/execute': { description: 'Leave plan mode', group: 'reasoning' },
+  '/noplan': { description: 'Turn off plan-then-execute', group: 'reasoning' },
+  '/ultrathink': { description: 'Toggle deep reasoning, or ask one question', group: 'reasoning' },
+  '/moa': { description: 'Ask several models and combine the answers', group: 'reasoning' },
+  '/insights': { description: 'Usage insights', group: 'system' },
+  '/failures': { description: 'Recent tool and model failures', group: 'system' },
+  '/mcp': { description: 'MCP servers and tools', group: 'system' },
+  '/doctor': { description: 'Diagnose setup problems', group: 'system' },
+  '/version': { description: 'Franklin version', group: 'system' },
+  '/bug': { description: 'Report a bug', group: 'system' },
+  '/vim': { description: 'Toggle Vim input mode', group: 'system' },
+  '/exit': { description: 'Quit Franklin', group: 'system' },
   '/review': { description: 'Review the current changes', group: 'code' },
   '/test': { description: 'Run the project tests', group: 'code' },
   '/fix': { description: 'Fix the last error discussed', group: 'code' },
@@ -726,16 +722,16 @@ const COMMAND_INFO: Record<string, { description: string; group: 'core' | 'code'
   '/lint': { description: 'Code quality check', group: 'code' },
   '/migrate': { description: 'Pending migrations and breaking changes', group: 'code' },
   '/clean': { description: 'Find dead code', group: 'code' },
-  '/commit': { description: 'Commit the current changes', group: 'code' },
-  '/push': { description: 'Push the current branch', group: 'code' },
-  '/pr': { description: 'Open a pull request', group: 'code' },
-  '/undo': { description: 'Undo the last commit, keep the changes', group: 'code' },
-  '/status': { description: 'Git status', group: 'code' },
-  '/diff': { description: 'Git diff', group: 'code' },
-  '/log': { description: 'Recent commits', group: 'code' },
-  '/branch': { description: 'Show or switch branches', group: 'code' },
-  '/stash': { description: 'Stash changes', group: 'code' },
-  '/unstash': { description: 'Reapply stashed changes', group: 'code' },
+  '/commit': { description: 'Commit the current changes', group: 'git' },
+  '/push': { description: 'Push the current branch', group: 'git' },
+  '/pr': { description: 'Open a pull request', group: 'git' },
+  '/undo': { description: 'Undo the last commit, keep the changes', group: 'git' },
+  '/status': { description: 'Git status', group: 'git' },
+  '/diff': { description: 'Git diff', group: 'git' },
+  '/log': { description: 'Recent commits', group: 'git' },
+  '/branch': { description: 'Show or switch branches', group: 'git' },
+  '/stash': { description: 'Stash changes', group: 'git' },
+  '/unstash': { description: 'Reapply stashed changes', group: 'git' },
 };
 
 /**
@@ -772,6 +768,11 @@ export interface SlashCommandEntry {
   skill: boolean;
 }
 
+export interface SlashCommandSection {
+  title: string;
+  entries: SlashCommandEntry[];
+}
+
 export interface SlashSkillInfo {
   name: string;
   description: string;
@@ -780,31 +781,46 @@ export interface SlashSkillInfo {
 }
 
 /**
- * Commands for the slash menu, in menu order: built-ins first (money,
- * autonomy and memory leading), then installed skills, then coding and git.
- * A skill that shares a built-in's name is left out, because the built-in
- * wins at dispatch.
+ * The command catalogue as titled sections, in menu and /help order: wallet
+ * and models, autonomy and market, memory, then installed skills, then the
+ * session, reasoning and system commands, with coding and git last. A skill
+ * that shares a built-in's name is left out, because the built-in wins at
+ * dispatch; hidden skills run when typed but are not listed.
  */
-export function listSlashCommands(skills: readonly SlashSkillInfo[] = []): SlashCommandEntry[] {
+export function slashCommandSections(skills: readonly SlashSkillInfo[] = []): SlashCommandSection[] {
   const builtIns = new Set(builtInSlashCommandNames());
   const needsArgs = new Set(commandsNeedingArgs());
-  const entries: SlashCommandEntry[] = Object.entries(COMMAND_INFO).map(([command, info]) => ({
-    command,
-    description: info.description,
-    ...(needsArgs.has(command) ? { args: info.args ?? '<argument>' } : {}),
-    code: info.group === 'code',
-    skill: false,
-  }));
-  const skillEntries = skills
-    .filter(s => !s.hidden && !builtIns.has(`/${s.name}`))
-    // Skill descriptions can be multi-line YAML; the menu gives each one row.
-    .map(s => ({
-      command: `/${s.name}`,
-      description: s.description.replace(/\s+/g, ' ').trim(),
-      code: false,
-      skill: true,
-    }));
-  return [...entries.filter(e => !e.code), ...skillEntries, ...entries.filter(e => e.code)];
+  const sections: SlashCommandSection[] = [];
+  for (const [group, title] of GROUP_TITLES) {
+    const entries = Object.entries(COMMAND_INFO)
+      .filter(([, info]) => info.group === group)
+      .map(([command, info]): SlashCommandEntry => ({
+        command,
+        description: info.description,
+        ...(needsArgs.has(command) ? { args: info.args ?? '<argument>' } : {}),
+        code: group === 'code' || group === 'git',
+        skill: false,
+      }));
+    sections.push({ title, entries });
+    if (group === 'memory') {
+      const skillEntries = skills
+        .filter(sk => !sk.hidden && !builtIns.has(`/${sk.name}`))
+        // Skill descriptions can be multi-line YAML; the menu gives each one row.
+        .map(sk => ({
+          command: `/${sk.name}`,
+          description: sk.description.replace(/\s+/g, ' ').trim(),
+          code: false,
+          skill: true,
+        }));
+      if (skillEntries.length > 0) sections.push({ title: 'Skills', entries: skillEntries });
+    }
+  }
+  return sections;
+}
+
+/** The catalogue as one list, in menu order (see slashCommandSections). */
+export function listSlashCommands(skills: readonly SlashSkillInfo[] = []): SlashCommandEntry[] {
+  return slashCommandSections(skills).flatMap(section => section.entries);
 }
 
 /**

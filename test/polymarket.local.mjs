@@ -9,6 +9,7 @@
 //      deposit wallet's domain.
 // If this test fails after a dependency bump, the ported signing code has drifted
 // from the pinned @polymarket/clob-client-v2@1.0.8 internals — do not ship.
+import './isolated-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { recoverTypedDataAddress } from 'viem';

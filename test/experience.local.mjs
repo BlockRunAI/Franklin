@@ -4,6 +4,7 @@
  * goal contrast supports it. No network — the reflector runs on a fake client.
  */
 
+import './isolated-home.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

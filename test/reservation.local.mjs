@@ -3,6 +3,7 @@
  * No network: every test injects a balance fetcher, and the postWithPayment
  * tests stub global fetch + the x402 signer.
  */
+import './isolated-home.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 

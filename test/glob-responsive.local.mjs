@@ -1,4 +1,5 @@
 // Offline regression: a recursive file search must not block Desktop Skills RPC.
+import './isolated-home.mjs';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import fs from 'node:fs';

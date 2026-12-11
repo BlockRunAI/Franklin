@@ -5,6 +5,7 @@
  * answering via the approval broker, and live-registry publication.
  */
 
+import './isolated-home.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

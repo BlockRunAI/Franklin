@@ -1,3 +1,4 @@
+import './isolated-home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DesktopQuestions } from '../dist/serve/desktop-questions.js';

@@ -5,6 +5,7 @@
  * Regression for GHSA-wfcc-mrqp-668m / GHSA-25q2-mmr5-c394 item 2: serve used
  * to accept any local socket when FRANKLIN_SERVE_TOKEN was unset, and any
  * socket holding an askId could approve another socket's tool prompt. */
+import './isolated-home.mjs';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';

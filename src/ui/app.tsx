@@ -44,7 +44,10 @@ import {
 } from './transcript-window.js';
 import { getBannerLines } from '../banner.js';
 import { resolveSlashSubmit, slashMenu, slashMenuWindowStart, SLASH_MENU_ROWS } from './slash-suggestions.js';
-import { isKnownSlashCommand, isSkillSlashCommand, listSlashCommands, type SlashSkillInfo } from '../agent/commands.js';
+import {
+  isKnownSlashCommand, isSkillSlashCommand, listSlashCommands, slashCommandSections,
+  type SlashCommandEntry, type SlashCommandSection, type SlashSkillInfo,
+} from '../agent/commands.js';
 import { loadAllSkills } from '../skills/bootstrap.js';
 
 // ─── Full-width input box ──────────────────────────────────────────────────
@@ -651,54 +654,23 @@ function enableTranscriptMouseScroll(): (() => void) | undefined {
   };
 }
 
-/** /help text, committed to the transcript so it scrolls like chat. */
-function buildHelpNote(): string {
-  const cmd = (name: string, desc: string) => `  ${chalk.cyan(name)}${desc}`;
+/**
+ * /help text, committed to the transcript so it scrolls like chat. Built from
+ * the same catalogue as the slash menu, so a new command or installed skill
+ * shows up in both.
+ */
+export function buildHelpNote(sections: readonly SlashCommandSection[]): string {
+  const label = (e: SlashCommandEntry) => (e.args ? `${e.command} ${e.args}` : e.command);
+  const width = Math.min(30, Math.max(...sections.flatMap(sec => sec.entries.map(e => label(e).length))) + 2);
   return [
     chalk.bold('Commands'),
+    ...sections.flatMap(section => [
+      '',
+      chalk.dim(`  ── ${section.title} ──`),
+      ...section.entries.map(e => `  ${chalk.cyan(label(e).padEnd(width))}${e.description}`),
+    ]),
     '',
-    cmd('/model', ' [name]  Switch model (picker if no name)'),
-    cmd('/wallet', '        Show wallet address & balance'),
-    cmd('/cost', '          Session cost & savings'),
-    cmd('/retry', '         Retry the last prompt'),
-    cmd('/compact', '       Compress conversation history'),
-    chalk.dim('  ── Coding ──'),
-    cmd('/test', '          Run tests'),
-    cmd('/fix', '           Fix last error'),
-    cmd('/review', '        Code review'),
-    cmd('/explain', ' file  Explain code'),
-    cmd('/search', ' query  Search codebase'),
-    cmd('/session-search', ' q  Search past sessions'),
-    cmd('/refactor', ' desc Refactor code'),
-    cmd('/scaffold', ' desc Generate boilerplate'),
-    chalk.dim('  ── Git ──'),
-    cmd('/commit', '        Commit changes'),
-    cmd('/push', '          Push to remote'),
-    cmd('/pr', '            Create pull request'),
-    cmd('/status', '        Git status'),
-    cmd('/diff', '          Git diff'),
-    cmd('/log', '           Git log'),
-    cmd('/branch', ' [name] Branches'),
-    cmd('/stash', '         Stash changes'),
-    cmd('/undo', '          Undo last commit'),
-    chalk.dim('  ── Analysis ──'),
-    cmd('/security', '      Security audit'),
-    cmd('/lint', '          Quality check'),
-    cmd('/optimize', '      Performance check'),
-    cmd('/todo', '          Find TODOs'),
-    cmd('/deps', '          Dependencies'),
-    cmd('/clean', '         Dead code removal'),
-    cmd('/context', '       Session info (model, tokens, mode)'),
-    cmd('/plan', '          Enter plan mode (read-only tools)'),
-    cmd('/execute', '       Exit plan mode (enable all tools)'),
-    cmd('/sessions', '      List saved sessions'),
-    cmd('/resume', ' id     Resume a saved session'),
-    cmd('/clear', '         Clear conversation history'),
-    cmd('/doctor', '        Diagnose setup issues'),
-    cmd('/vim', '           Toggle Vim input mode'),
-    cmd('/help', '          This help'),
-    cmd('/exit', '          Quit'),
-    '',
+    chalk.dim('  Type / for suggestions as you type.'),
     chalk.dim('  Shortcuts: sonnet, opus, gpt, gemini, deepseek, flash, free, r1, o4, nano, mini, haiku'),
   ].join('\n');
 }
@@ -1544,7 +1516,7 @@ function RunCodeApp({
 
         case '/help':
           setShowWallet(false);
-          appendTranscript({ key: `help-${Date.now()}`, text: buildHelpNote(), note: true });
+          appendTranscript({ key: `help-${Date.now()}`, text: buildHelpNote(slashCommandSections(menuSkills)), note: true });
           setTranscriptScrollFromBottom(0);
           return;
 

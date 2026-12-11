@@ -7,6 +7,7 @@
  * user's real ~/.blockrun.
  */
 
+import './isolated-home.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

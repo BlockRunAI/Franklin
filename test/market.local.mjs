@@ -9,6 +9,7 @@
  * invariant the live route enforces with `signedValueMicro === totalMicro`).
  */
 
+import './isolated-home.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

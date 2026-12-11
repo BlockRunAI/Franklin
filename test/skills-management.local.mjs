@@ -1,4 +1,5 @@
 // Real RPC and slash dispatch with an isolated child home. No wallet/model/tool execution.
+import './isolated-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
