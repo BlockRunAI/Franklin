@@ -745,8 +745,12 @@ function buildEnvironmentSection(workingDir: string): string {
     lines.push('- Is a git repository: false');
   }
 
-  // Date
-  lines.push(`- Date: ${localDate()}`);
+  // Date — the user's calendar day, labelled with its zone. Market close times
+  // and other tool output carry bare UTC dates, so the UTC day is stated too;
+  // without it the model misreads what "ends 2027-01-01" means tonight.
+  const now = new Date();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time';
+  lines.push(`- Date: ${localDate(now)} (${timeZone}; UTC date ${now.toISOString().slice(0, 10)})`);
 
   // Franklin runtime wallet info — so the agent can answer "where is my wallet"
   // without grep'ing the filesystem.
