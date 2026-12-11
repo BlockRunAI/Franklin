@@ -635,6 +635,159 @@ const ARG_COMMANDS: Array<{ prefix: string; rewrite: (arg: string) => string }> 
   { prefix: '/moa', rewrite: () => `Use the MixtureOfAgents tool. Ask me what question I want answered by multiple models.` },
 ];
 
+// ─── Command catalogue ────────────────────────────────────────────────────
+// The slash-command menu (src/ui/slash-suggestions.ts) and the "did you mean"
+// hint both read this. Names come from the dispatch tables above plus the
+// commands handled inline below and in the terminal UI; COMMAND_INFO adds the
+// description and the menu order. test/slash-suggestions.local.mjs fails when
+// a dispatchable command has no entry here, so a new command cannot ship
+// without showing up in the menu.
+
+/** Dispatched inline in handleSlashCommand rather than through the tables. */
+const INLINE_COMMANDS = [
+  '/auto', '/brain', '/branch', '/delete', '/dream', '/flush', '/goal', '/insights',
+  '/learnings', '/loop', '/market', '/model', '/remember', '/resume', '/session-search', '/wallet',
+];
+
+/** Handled by the terminal UI before dispatch (src/ui/app.tsx). */
+const UI_COMMANDS = ['/model', '/wallet', '/cost', '/help', '/clear', '/retry', '/vim', '/exit'];
+
+/** Work when typed, but the menu lists only the canonical name. */
+const COMMAND_ALIASES: Record<string, string> = {
+  '/models': '/model',
+  '/balance': '/wallet',
+  '/usage': '/cost',
+  '/ssearch': '/session-search',
+  '/quit': '/exit',
+};
+
+/**
+ * Description and menu group for every command, in menu order. Franklin is a
+ * trading and autonomy agent, so money, autonomy and memory lead and the
+ * coding and git macros come last: they still match when typed, but never
+ * fill the first screen of a bare `/`.
+ */
+const COMMAND_INFO: Record<string, { description: string; group: 'core' | 'code' }> = {
+  '/model': { description: 'Switch model, or open the picker', group: 'core' },
+  '/wallet': { description: 'Wallet address and balance', group: 'core' },
+  '/cost': { description: 'What this session has cost', group: 'core' },
+  '/goal': { description: 'Start or manage a verified autonomous goal', group: 'core' },
+  '/loop': { description: 'Run a prompt on a schedule', group: 'core' },
+  '/market': { description: 'Browse and hire paid marketplace skills', group: 'core' },
+  '/remember': { description: 'Save a note to workspace memory', group: 'core' },
+  '/brain': { description: 'Browse the knowledge graph', group: 'core' },
+  '/learnings': { description: 'View or clear what Franklin learned about you', group: 'core' },
+  '/flush': { description: "Save this session's durable learnings", group: 'core' },
+  '/dream': { description: 'Consolidate session logs into memory', group: 'core' },
+  '/help': { description: 'All commands and skills', group: 'core' },
+  '/clear': { description: 'Clear the conversation', group: 'core' },
+  '/retry': { description: 'Resend the last prompt', group: 'core' },
+  '/compact': { description: 'Compress conversation history', group: 'core' },
+  '/sessions': { description: 'List saved sessions', group: 'core' },
+  '/resume': { description: 'Resume a saved session', group: 'core' },
+  '/session-search': { description: 'Search past sessions', group: 'core' },
+  '/history': { description: 'Numbered exchanges in this session', group: 'core' },
+  '/delete': { description: 'Remove exchanges from this session', group: 'core' },
+  '/transcript': { description: 'Full, untruncated transcript', group: 'core' },
+  '/context': { description: 'Model, tokens and mode for this session', group: 'core' },
+  '/tokens': { description: 'Context window usage', group: 'core' },
+  '/tasks': { description: 'List current tasks', group: 'core' },
+  '/dump': { description: 'Show the system prompt', group: 'core' },
+  '/auto': { description: 'Go back to automatic model routing', group: 'core' },
+  '/plan': { description: 'Plan mode: read-only tools', group: 'core' },
+  '/ultraplan': { description: 'Write a detailed plan before acting', group: 'core' },
+  '/execute': { description: 'Leave plan mode', group: 'core' },
+  '/noplan': { description: 'Turn off plan-then-execute', group: 'core' },
+  '/ultrathink': { description: 'Toggle deep reasoning, or ask one question', group: 'core' },
+  '/moa': { description: 'Ask several models and combine the answers', group: 'core' },
+  '/insights': { description: 'Usage insights', group: 'core' },
+  '/failures': { description: 'Recent tool and model failures', group: 'core' },
+  '/mcp': { description: 'MCP servers and tools', group: 'core' },
+  '/doctor': { description: 'Diagnose setup problems', group: 'core' },
+  '/version': { description: 'Franklin version', group: 'core' },
+  '/bug': { description: 'Report a bug', group: 'core' },
+  '/vim': { description: 'Toggle Vim input mode', group: 'core' },
+  '/exit': { description: 'Quit Franklin', group: 'core' },
+  '/review': { description: 'Review the current changes', group: 'code' },
+  '/test': { description: 'Run the project tests', group: 'code' },
+  '/fix': { description: 'Fix the last error discussed', group: 'code' },
+  '/debug': { description: 'Analyze the latest error', group: 'code' },
+  '/explain': { description: 'Explain a file or code', group: 'code' },
+  '/search': { description: 'Search files for text', group: 'code' },
+  '/find': { description: 'Find files by pattern', group: 'code' },
+  '/refactor': { description: 'Refactor code', group: 'code' },
+  '/scaffold': { description: 'Generate boilerplate', group: 'code' },
+  '/doc': { description: 'Write documentation for code', group: 'code' },
+  '/init': { description: 'Summarize this project', group: 'code' },
+  '/todo': { description: 'Find TODO and FIXME comments', group: 'code' },
+  '/deps': { description: 'List dependencies', group: 'code' },
+  '/optimize': { description: 'Look for performance problems', group: 'code' },
+  '/security': { description: 'Security audit', group: 'code' },
+  '/lint': { description: 'Code quality check', group: 'code' },
+  '/migrate': { description: 'Pending migrations and breaking changes', group: 'code' },
+  '/clean': { description: 'Find dead code', group: 'code' },
+  '/commit': { description: 'Commit the current changes', group: 'code' },
+  '/push': { description: 'Push the current branch', group: 'code' },
+  '/pr': { description: 'Open a pull request', group: 'code' },
+  '/undo': { description: 'Undo the last commit, keep the changes', group: 'code' },
+  '/status': { description: 'Git status', group: 'code' },
+  '/diff': { description: 'Git diff', group: 'code' },
+  '/log': { description: 'Recent commits', group: 'code' },
+  '/branch': { description: 'Show or switch branches', group: 'code' },
+  '/stash': { description: 'Stash changes', group: 'code' },
+  '/unstash': { description: 'Reapply stashed changes', group: 'code' },
+};
+
+/** Every built-in command name that dispatches, aliases included. */
+export function builtInSlashCommandNames(): string[] {
+  return [...new Set([
+    ...Object.keys(DIRECT_COMMANDS),
+    ...Object.keys(REWRITE_COMMANDS),
+    ...ARG_COMMANDS.map(c => c.prefix.trim()),
+    ...INLINE_COMMANDS,
+    ...UI_COMMANDS,
+    ...Object.keys(COMMAND_ALIASES),
+  ])];
+}
+
+export interface SlashCommandEntry {
+  command: string;
+  description: string;
+  /** Coding and git macros sort after everything else. */
+  code: boolean;
+  skill: boolean;
+}
+
+export interface SlashSkillInfo {
+  name: string;
+  description: string;
+  /** Hidden skills still run when typed but are not listed. */
+  hidden?: boolean;
+}
+
+/**
+ * Commands for the slash menu, in menu order: built-ins first (money,
+ * autonomy and memory leading), then installed skills, then coding and git.
+ * A skill that shares a built-in's name is left out, because the built-in
+ * wins at dispatch.
+ */
+export function listSlashCommands(skills: readonly SlashSkillInfo[] = []): SlashCommandEntry[] {
+  const builtIns = new Set(builtInSlashCommandNames());
+  const entries = Object.entries(COMMAND_INFO).map(([command, info]) => ({
+    command, description: info.description, code: info.group === 'code', skill: false,
+  }));
+  const skillEntries = skills
+    .filter(s => !s.hidden && !builtIns.has(`/${s.name}`))
+    .map(s => ({ command: `/${s.name}`, description: s.description, code: false, skill: true }));
+  return [...entries.filter(e => !e.code), ...skillEntries, ...entries.filter(e => e.code)];
+}
+
+/** True when `token` (e.g. `/wallet`) already names a command or skill. */
+export function isKnownSlashCommand(token: string, skills: readonly SlashSkillInfo[] = []): boolean {
+  const name = token.toLowerCase();
+  return builtInSlashCommandNames().includes(name) || skills.some(s => `/${s.name}` === name);
+}
+
 // ─── Main dispatch ────────────────────────────────────────────────────────
 
 /**
@@ -1407,13 +1560,7 @@ export async function handleSlashCommand(
   const skillNames = ctx.skillRegistry
     ? ctx.skillRegistry.list().map((s) => `/${s.skill.name}`)
     : [];
-  const allCommands = [
-    ...Object.keys(DIRECT_COMMANDS),
-    ...Object.keys(REWRITE_COMMANDS),
-    ...ARG_COMMANDS.map(c => c.prefix.trim()),
-    ...skillNames,
-    '/branch', '/resume', '/model', '/auto', '/wallet', '/cost', '/help', '/clear', '/retry', '/exit', '/session-search', '/ssearch', '/failures', '/market', '/loop', '/goal', '/remember', '/flush', '/dream',
-  ];
+  const allCommands = [...builtInSlashCommandNames(), ...skillNames];
   const cmd = input.split(/\s/)[0];
   const close = allCommands.filter(c => {
     // Simple distance: share >= 50% of characters

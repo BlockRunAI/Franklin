@@ -43,7 +43,9 @@ import {
   type TranscriptRow,
 } from './transcript-window.js';
 import { getBannerLines } from '../banner.js';
-import { completePartialSlashCommand, getSlashCommandSuggestions } from './slash-suggestions.js';
+import { resolveSlashSubmit, slashMenu, slashMenuWindowStart, SLASH_MENU_ROWS } from './slash-suggestions.js';
+import { isKnownSlashCommand, listSlashCommands, type SlashSkillInfo } from '../agent/commands.js';
+import { loadAllSkills } from '../skills/bootstrap.js';
 
 // ─── Full-width input box ──────────────────────────────────────────────────
 
@@ -970,7 +972,21 @@ function RunCodeApp({
     [version, termCols, termRows],
   );
   const [input, setInput] = useState('');
-  const slashSuggestions = useMemo(() => getSlashCommandSuggestions(input), [input]);
+  // Installed skills join the slash menu. They are re-read each time the
+  // agent goes idle (the loop reloads them per input the same way), so a
+  // skill installed mid-session shows up without a restart.
+  const [skillsEpoch, setSkillsEpoch] = useState(0);
+  const menuSkills = useMemo<SlashSkillInfo[]>(() => {
+    try {
+      return loadAllSkills(workDir).registry.list().map(l => ({
+        name: l.skill.name, description: l.skill.description, hidden: l.skill.hidden,
+      }));
+    } catch {
+      return [];
+    }
+  }, [workDir, skillsEpoch]);
+  const slashCommands = useMemo(() => listSlashCommands(menuSkills), [menuSkills]);
+  const slashMenuState = useMemo(() => slashMenu(input, slashCommands), [input, slashCommands]);
   const [slashSuggestionIdx, setSlashSuggestionIdx] = useState(0);
   const [streamText, setStreamText] = useState('');
   const [thinking, setThinking] = useState(false);
@@ -1030,6 +1046,7 @@ function RunCodeApp({
   const currentModelRef = useRef(initialModel);
   const [ready, setReady] = useState(!startWithPicker);
   const [mode, setMode] = useState<UIMode>(startWithPicker ? 'model-picker' : 'input');
+  useEffect(() => { if (ready) setSkillsEpoch(n => n + 1); }, [ready]);
   const [pickerIdx, setPickerIdx] = useState(0);
   const [statusMsg, setStatusMsg] = useState('');
   const [statusTone, setStatusTone] = useState<StatusTone>('success');
@@ -1364,11 +1381,21 @@ function RunCodeApp({
     }
   }, { isActive: isPickerOrAbort });
 
-  // Tab key: toggle expand/collapse on the last completed tool
+  // The slash menu shows only while the user types a command at an idle
+  // prompt. It is hidden while the agent works (Enter then queues exactly what
+  // was typed) and while Up/Down is walking history: a recalled `/wallet`
+  // would otherwise capture the arrows and strand the user on it. Editing the
+  // recalled entry brings the menu back.
+  const browsingHistory = historyIdx >= 0 && input === inputHistory[historyIdx];
+  const slashMenuVisible = slashMenuState !== null && ready && mode === 'input'
+    && !browsingHistory && !permissionRequest && !askUserRequest;
+
+  // Tab key: complete the highlighted slash command, else toggle
+  // expand/collapse on the last completed tool.
   useInput((_ch, key) => {
     if (!key.tab) return;
-    if (slashSuggestions.length > 0) {
-      const suggestion = slashSuggestions[slashSuggestionIdx] ?? slashSuggestions[0];
+    if (slashMenuVisible && slashMenuState) {
+      const suggestion = slashMenuState.items[slashSuggestionIdx] ?? slashMenuState.items[0];
       if (suggestion) {
         setInput(`${suggestion.command} `);
         setHistoryIdx(-1);
@@ -1402,10 +1429,9 @@ function RunCodeApp({
   // Input history: Up/Down arrow when in ready input mode
   useInput((ch, key) => {
     if (isSgrMouseEvent(ch)) return;
-    if (slashSuggestions.length > 0 && (key.upArrow || key.downArrow)) {
-      setSlashSuggestionIdx(index => key.upArrow
-        ? Math.max(0, index - 1)
-        : Math.min(slashSuggestions.length - 1, index + 1));
+    if (slashMenuVisible && slashMenuState && (key.upArrow || key.downArrow)) {
+      const last = slashMenuState.items.length - 1;
+      setSlashSuggestionIdx(index => key.upArrow ? Math.max(0, index - 1) : Math.min(last, index + 1));
       return;
     }
     if (key.upArrow && inputHistory.length > 0) {
@@ -1426,10 +1452,15 @@ function RunCodeApp({
 
   const handleSubmit = useCallback((value: string) => {
     const submitted = value.trim();
-    // Enter on a highlighted partial slash suggestion means the user selected
-    // that command. Dispatch it now rather than turning it into a prompt or
-    // requiring a second Enter after autocomplete.
-    const trimmed = completePartialSlashCommand(submitted, slashSuggestionIdx) ?? submitted;
+    // Enter on a partial slash token runs the highlighted command, but only
+    // when the menu is on screen and the token is not a command or skill of
+    // its own (see resolveSlashSubmit). Otherwise submit exactly what was typed.
+    const trimmed = resolveSlashSubmit(submitted, {
+      menu: slashMenuState,
+      menuVisible: slashMenuVisible,
+      selectedIndex: slashSuggestionIdx,
+      isKnown: token => isKnownSlashCommand(token, menuSkills),
+    });
     if (!trimmed) return;
 
     // Exit commands bypass the busy-queue gate — if the user wants out,
@@ -1596,7 +1627,7 @@ function RunCodeApp({
     turnSavingsRef.current = undefined;
     turnCtxPctRef.current = undefined;
     onSubmit(decodePromptValue(trimmed).trim());
-  }, [ready, currentModel, totalCost, onSubmit, onModelChange, requestExit, lastPrompt, inputHistory, showStatus, commitToolResult, slashSuggestionIdx]);
+  }, [ready, currentModel, totalCost, onSubmit, onModelChange, requestExit, lastPrompt, inputHistory, showStatus, commitToolResult, slashSuggestionIdx, slashMenuState, slashMenuVisible, menuSkills]);
 
   // Click-to-expand and drag-to-copy remain opt-in because they share stdin
   // with Ink. Basic wheel scrolling is handled separately by the transcript.
@@ -1893,13 +1924,14 @@ function RunCodeApp({
     transcriptScrollFromBottom,
   );
 
-  const slashWindowSize = 6;
-  const slashWindowMaxStart = Math.max(0, slashSuggestions.length - slashWindowSize);
-  const slashWindowStart = Math.min(
-    slashWindowMaxStart,
-    Math.max(0, slashSuggestionIdx - Math.floor(slashWindowSize / 2)),
-  );
-  const slashWindowEnd = Math.min(slashSuggestions.length, slashWindowStart + slashWindowSize);
+  // Slash menu window. It renders inside the measured composer box, so the
+  // transcript budget already counts it; on a short terminal it shows fewer
+  // rows rather than squeezing the chat history away.
+  const slashItems = slashMenuVisible && slashMenuState ? slashMenuState.items : [];
+  const slashRows = Math.max(1, Math.min(SLASH_MENU_ROWS, termRows - 16));
+  const slashWindowStart = slashMenuWindowStart(slashItems.length, slashSuggestionIdx, slashRows);
+  const slashWindowEnd = Math.min(slashItems.length, slashWindowStart + slashRows);
+  const slashNameWidth = Math.min(24, Math.max(10, ...slashItems.map(item => item.command.length + 2)));
 
   return (
     <Box flexDirection="column" height={termRows} overflow="hidden">
@@ -2290,40 +2322,39 @@ function RunCodeApp({
           unfocused, with picker hints as its placeholder. */}
       {inputBoxVisible && (
         <Box ref={composerBoxRef} flexDirection="column" flexShrink={0}>
-          {mode === 'input' && ready && slashSuggestions.length > 0 && (
-          <Box
-            flexDirection="column"
-            borderStyle="round"
-            borderColor="cyan"
-            borderDimColor
-            paddingX={1}
-            width={Math.max(20, termCols - 2)}
-          >
-            <Box marginBottom={1}>
-              <Text color="cyan" bold>Commands</Text>
-              <Text dimColor>  ·  ↑↓ select  ·  Tab complete  ·  Enter run</Text>
-            </Box>
-            {slashWindowStart > 0 && (
-              <Text dimColor>  ↑ {slashWindowStart} more above</Text>
-            )}
-            {slashSuggestions.slice(slashWindowStart, slashWindowEnd).map((item, offset) => {
-              const index = slashWindowStart + offset;
-              const selected = index === slashSuggestionIdx;
-              return (
-                <Box key={item.command}>
-                  <Text color={selected ? 'cyan' : undefined} bold={selected}>
-                    {selected ? '› ' : '  '}{item.command.padEnd(22)}
+          {slashItems.length > 0 && (
+            <Box
+              flexDirection="column"
+              flexShrink={0}
+              borderStyle="round"
+              borderColor="cyan"
+              borderDimColor
+              paddingX={1}
+              width={Math.max(20, termCols - 2)}
+            >
+              <Text wrap="truncate-end">
+                <Text color="cyan" bold>{slashMenuState?.prefix ? 'Commands' : 'Did you mean'}</Text>
+                <Text dimColor>
+                  {slashMenuState?.prefix ? '  ·  ↑↓ select  ·  Tab complete  ·  Enter run' : '  ·  ↑↓ select  ·  Tab complete'}
+                </Text>
+              </Text>
+              {slashWindowStart > 0 && (
+                <Text dimColor>  ↑ {slashWindowStart} more</Text>
+              )}
+              {slashItems.slice(slashWindowStart, slashWindowEnd).map((item, offset) => {
+                const selected = slashWindowStart + offset === slashSuggestionIdx;
+                return (
+                  <Text key={item.command} wrap="truncate-end">
+                    <Text color={selected ? 'cyan' : undefined} bold={selected}>
+                      {selected ? '› ' : '  '}{item.command.padEnd(slashNameWidth)}
+                    </Text>
+                    <Text dimColor>{item.skill ? `skill · ${item.description}` : item.description}</Text>
                   </Text>
-                  <Text dimColor>{item.description}</Text>
-                </Box>
-              );
-            })}
-            {slashWindowEnd < slashSuggestions.length && (
-              <Text dimColor>  ↓ {slashSuggestions.length - slashWindowEnd} more below</Text>
-            )}
-            {slashSuggestions.length > 6 && (
-              <Text dimColor>  Keep typing to filter commands</Text>
-            )}
+                );
+              })}
+              {slashWindowEnd < slashItems.length && (
+                <Text dimColor>  ↓ {slashItems.length - slashWindowEnd} more · keep typing to filter</Text>
+              )}
             </Box>
           )}
         <InputBox

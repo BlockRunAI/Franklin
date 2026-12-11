@@ -1,99 +1,75 @@
-/** Commands users can invoke from Franklin's terminal input. */
-export interface SlashCommandSuggestion {
-  command: string;
-  description: string;
+/**
+ * Slash-command menu logic for the terminal composer. Pure functions over the
+ * catalogue from src/agent/commands.ts, so the UI rules (what shows, what Enter
+ * runs) are testable without rendering Ink.
+ */
+import type { SlashCommandEntry } from '../agent/commands.js';
+
+export interface SlashMenu {
+  /** The `/token` being typed, lower-cased. */
+  token: string;
+  items: SlashCommandEntry[];
+  /**
+   * True when the items start with the token. False means the list is a
+   * substring fallback for a typo: shown, but Enter never runs one of them.
+   */
+  prefix: boolean;
 }
 
-export const SLASH_COMMANDS: readonly SlashCommandSuggestion[] = [
-  { command: "/help", description: "Show commands and shortcuts" },
-  { command: "/model", description: "Browse or switch models" },
-  { command: "/wallet", description: "Show wallet and balance" },
-  { command: "/cost", description: "Show session cost" },
-  { command: "/usage", description: "Show token usage and context" },
-  { command: "/tokens", description: "Show token and context usage" },
-  { command: "/context", description: "Inspect context usage" },
-  { command: "/clear", description: "Clear the current conversation" },
-  { command: "/retry", description: "Retry the previous prompt" },
-  { command: "/compact", description: "Compact conversation history" },
-  { command: "/sessions", description: "List saved sessions" },
-  { command: "/resume", description: "Resume a saved session" },
-  { command: "/session-search", description: "Search past sessions" },
-  { command: "/delete", description: "Delete exchanges from this session" },
-  { command: "/transcript", description: "Show the full transcript" },
-  { command: "/history", description: "Show conversation history" },
-  { command: "/tasks", description: "List current tasks" },
-  { command: "/goal", description: "Start or manage an autonomous goal" },
-  { command: "/loop", description: "Schedule a recurring prompt" },
-  { command: "/remember", description: "Save a note to memory" },
-  { command: "/flush", description: "Flush pending memory" },
-  { command: "/dream", description: "Run memory dreaming" },
-  { command: "/brain", description: "Inspect agent memory" },
-  { command: "/learnings", description: "Show saved learnings" },
-  { command: "/market", description: "Browse or run a market task" },
-  { command: "/plan", description: "Plan before executing" },
-  { command: "/ultraplan", description: "Create a detailed implementation plan" },
-  { command: "/execute", description: "Execute the current plan" },
-  { command: "/ultrathink", description: "Think deeply about a prompt" },
-  { command: "/noplan", description: "Disable planning for this session" },
-  { command: "/moa", description: "Ask multiple models in parallel" },
-  { command: "/dump", description: "Dump session data" },
-  { command: "/doctor", description: "Run Franklin diagnostics" },
-  { command: "/version", description: "Show Franklin version" },
-  { command: "/bug", description: "Show issue-reporting link" },
-  { command: "/mcp", description: "Inspect MCP servers and tools" },
-  { command: "/commit", description: "Review and commit changes" },
-  { command: "/review", description: "Review current changes" },
-  { command: "/test", description: "Detect and run project tests" },
-  { command: "/fix", description: "Fix the latest discussed issue" },
-  { command: "/debug", description: "Analyze the latest error" },
-  { command: "/explain", description: "Explain code or a file" },
-  { command: "/search", description: "Search the codebase" },
-  { command: "/find", description: "Find files by pattern" },
-  { command: "/refactor", description: "Refactor code" },
-  { command: "/doc", description: "Generate documentation" },
-  { command: "/push", description: "Push the current branch" },
-  { command: "/pr", description: "Create a pull request" },
-  { command: "/undo", description: "Undo the last commit, keep changes" },
-  { command: "/status", description: "Show Git status" },
-  { command: "/diff", description: "Show the current diff" },
-  { command: "/log", description: "Show recent commits" },
-  { command: "/branch", description: "Show or manage branches" },
-  { command: "/stash", description: "Stash current changes" },
-  { command: "/unstash", description: "Reapply stashed changes" },
-  { command: "/vim", description: "Toggle Vim input mode" },
-  { command: "/exit", description: "Exit Franklin" },
-  { command: "/quit", description: "Exit Franklin" },
-];
+/** Rows of commands the menu shows at once. */
+export const SLASH_MENU_ROWS = 6;
 
-/** Suggest only commands that match the current slash-command token. */
-export function getSlashCommandSuggestions(
-  input: string,
-  limit = 100,
-): SlashCommandSuggestion[] {
+/**
+ * Commands matching the slash token being typed, or null when no menu should
+ * show: the input is not a slash command, or arguments have started.
+ */
+export function slashMenu(input: string, commands: readonly SlashCommandEntry[]): SlashMenu | null {
   const trimmed = input.trimStart();
-  if (!trimmed.startsWith("/")) return [];
-
+  if (!trimmed.startsWith('/')) return null;
   const token = trimmed.split(/\s/, 1)[0].toLowerCase();
-  // Once arguments start, the user has selected a command; don't cover the
-  // argument they are typing with the command menu.
-  if (trimmed.length > token.length && /\s/.test(trimmed[token.length] ?? "")) return [];
+  // Once arguments start the command is chosen; don't cover what they type.
+  if (trimmed.length > token.length) return null;
 
-  const matches = SLASH_COMMANDS.filter(item => item.command.startsWith(token));
-  if (matches.length > 0) return matches.slice(0, limit);
-
-  // A small typo should still reveal nearby valid commands rather than leaving
-  // the user with a silent, empty suggestion area.
-  return SLASH_COMMANDS.filter(item => item.command.includes(token.slice(1)))
-    .slice(0, limit);
+  const byPrefix = commands.filter(c => c.command.startsWith(token));
+  if (byPrefix.length > 0) {
+    // An exact match leads, so the default highlight is what was typed.
+    const exact = byPrefix.filter(c => c.command === token);
+    return { token, items: [...exact, ...byPrefix.filter(c => c.command !== token)], prefix: true };
+  }
+  const needle = token.slice(1);
+  const bySubstring = needle ? commands.filter(c => c.command.includes(needle)) : [];
+  return bySubstring.length > 0 ? { token, items: bySubstring, prefix: false } : null;
 }
 
-/** Return a completion only for an incomplete slash token, never a full command. */
-export function completePartialSlashCommand(input: string, selectedIndex = 0): string | undefined {
-  const token = input.trim();
-  if (!token.startsWith("/") || /\s/.test(token)) return undefined;
-  const matches = getSlashCommandSuggestions(token);
-  if (matches.length === 0 || matches.some(item => item.command === token.toLowerCase())) {
-    return undefined;
-  }
-  return (matches[selectedIndex] ?? matches[0])?.command;
+/**
+ * What Enter submits. Enter runs the highlighted command only when the user
+ * can see it and it is what they started typing:
+ *   - the menu is on screen (never while the agent is busy or the input is a
+ *     recalled history entry, when no menu is drawn);
+ *   - the highlighted command starts with the token (typo matches are only
+ *     shown, never run);
+ *   - a token that is already a command or skill runs as typed unless the
+ *     user moved the highlight, so a skill named `/do` runs, not `/doctor`.
+ * Anything else is submitted exactly as typed.
+ */
+export function resolveSlashSubmit(
+  submitted: string,
+  opts: {
+    menu: SlashMenu | null;
+    menuVisible: boolean;
+    selectedIndex: number;
+    isKnown: (token: string) => boolean;
+  },
+): string {
+  const { menu, menuVisible, selectedIndex, isKnown } = opts;
+  if (!menu || !menuVisible || !menu.prefix) return submitted;
+  if (submitted.toLowerCase() !== menu.token) return submitted;
+  if (selectedIndex === 0 && isKnown(menu.token)) return submitted;
+  return menu.items[selectedIndex]?.command ?? submitted;
+}
+
+/** First visible row of the menu window, keeping the selection in view. */
+export function slashMenuWindowStart(total: number, selectedIndex: number, rows = SLASH_MENU_ROWS): number {
+  const maxStart = Math.max(0, total - rows);
+  return Math.min(maxStart, Math.max(0, selectedIndex - Math.floor(rows / 2)));
 }
