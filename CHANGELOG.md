@@ -1,5 +1,20 @@
 # Changelog
 
+## Franklin Agent 3.49.43 — /help lists everything, market times in UTC
+
+- **/help lists every command and your installed skills.** The terminal and
+  the other hosts build it from the same catalogue as the slash menu, grouped
+  as Wallet & models, Autonomy & market, Memory, Skills, Session, Routing &
+  reasoning, System, Coding and Git, with usage such as
+  `/loop <interval> <prompt> | list | cancel <id>` (#291).
+- **Market end and close times are labelled UTC.** PredictionMarket listings
+  read `ends 2027-01-01 04:59 UTC` instead of a bare date, so the agent can
+  compare them with the date it is given. A time with no zone is shown as
+  given, never labelled UTC (#291).
+- **`npm test` no longer touches your real `~/.blockrun`.** Every test file
+  runs in a temporary home, so a test run cannot rewrite your stats,
+  learnings or permissions (#291).
+
 ## Franklin Agent 3.49.42 — slash-command suggestions, and the date stays current
 
 - **Slash commands are suggested as you type.** Type `/` to see commands and
