@@ -390,7 +390,7 @@ function renderPlainInputSegment(value: string, cursorOffset: number, focused: b
   return before + chalk.inverse(current) + after;
 }
 
-function PromptTextInput({ value, onChange, onSubmit, placeholder = '', focus = true }: {
+export function PromptTextInput({ value, onChange, onSubmit, placeholder = '', focus = true }: {
   value: string;
   onChange: (value: string) => void;
   onSubmit: (value: string) => void;
@@ -404,9 +404,13 @@ function PromptTextInput({ value, onChange, onSubmit, placeholder = '', focus = 
   const pasteBufferRef = useRef('');
 
   useEffect(() => {
+    // A value this component did not type (Tab completion, history recall)
+    // puts the cursor at the end, so the next keystroke appends instead of
+    // landing inside the replaced text.
+    const external = value !== valueRef.current;
     valueRef.current = value;
     setCursorOffset((offset) => {
-      const nextOffset = Math.min(offset, value.length);
+      const nextOffset = external ? value.length : Math.min(offset, value.length);
       cursorOffsetRef.current = nextOffset;
       return nextOffset;
     });
