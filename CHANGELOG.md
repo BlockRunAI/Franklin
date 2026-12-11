@@ -1,5 +1,24 @@
 # Changelog
 
+## Franklin Agent 3.49.42 — slash-command suggestions, and the date stays current
+
+- **Slash commands are suggested as you type.** Type `/` to see commands and
+  installed skills with a short description; ↑↓ selects, Tab completes, Enter
+  runs. Money, autonomy and memory commands come first. Enter only runs a
+  command you can see: never while the agent is busy, never from a typo
+  match, and a skill runs by its own name. Commands that need an argument,
+  like `/explain`, are filled in for you to finish (#261, @0xCheetah1, #290).
+  Thank you!
+- **The date stays current in long-running sessions.** Desktop, `franklin
+  serve`, Telegram and Slack hosts, and any session open past midnight, kept
+  telling the agent the day they started. Each turn now carries today's
+  date, and WebSearch's description keeps up with the month. Memory notes and
+  session logs use the same local date the agent sees (#289).
+- **Typing after Tab completion or a recalled prompt appends at the end.**
+  The cursor used to stay where it was, so text landed in the middle (#290).
+- `/explain`, `/search`, `/find`, `/refactor`, `/scaffold` and `/doc` with no
+  argument now print their usage instead of "Unknown command".
+
 ## Franklin Agent 3.49.41 — the agent knows your local date
 
 - **Franklin uses your local date, not UTC's.** In the evening west of UTC the

@@ -9,7 +9,7 @@ Merged pull requests from outside the core team.
 | Contributor | What shipped |
 |-------------|--------------|
 | [@KillerQueen-Z](https://github.com/KillerQueen-Z) | Typed Phone & Voice tools (#58), permissions classifier + VoiceStatus polling (#59), inline-paste threshold (#60), voicemail controls (#61), PredictionMarket / Predexon v2 schema realignment + agent-loop retry guard (#62), and a long run of follow-up fixes |
-| [@0xCheetah1](https://github.com/0xCheetah1) (formerly @TheCheetah11) | Expanded model picker catalog (#106), hook stdin EPIPE handling (#105), Llama alias + roleplayed-tool-call fix (#101), image paste fallback (#78), instant terminal return on exit (#47), Playwright accessibility type regression (#9) |
+| [@0xCheetah1](https://github.com/0xCheetah1) (formerly @TheCheetah11) | Slash-command suggestions while typing (#261), Expanded model picker catalog (#106), hook stdin EPIPE handling (#105), Llama alias + roleplayed-tool-call fix (#101), image paste fallback (#78), instant terminal return on exit (#47), Playwright accessibility type regression (#9) |
 | [@Daisuke134](https://github.com/Daisuke134) | `/market` command + `agent_talent` tool, rebased onto current main (#99) |
 | [@samsamtrum](https://github.com/samsamtrum) | Reject Jupiter swap amounts below token precision (#89) |
 | [@BeneficialVast1048](https://github.com/BeneficialVast1048) | VoiceCall `interruption_threshold` + `model` controls (#66) |
