@@ -53,7 +53,17 @@ test('installed API skills traverse real authenticated server, persistence, disa
   });
   let stderr = ''; child.stderr.on('data', (data) => { stderr += data; });
   let socket;
-  t.after(() => { socket?.terminate(); child.kill(); fs.rmSync(temp, { recursive: true, force: true }); });
+  // Wait for the server to exit before deleting its home: it can still be
+  // writing under .blockrun while it shuts down (ENOTEMPTY on macOS CI).
+  t.after(async () => {
+    socket?.terminate();
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise((resolve) => child.once('exit', resolve));
+      child.kill();
+      await exited;
+    }
+    fs.rmSync(temp, { recursive: true, force: true });
+  });
   const port = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Server ready timeout: ' + stderr)), 15000);
     child.once('exit', (code) => { clearTimeout(timer); reject(new Error(`Server exited ${code}: ${stderr}`)); });
