@@ -6,7 +6,7 @@
  * Insert mode: standard text entry, Esc to return to normal mode
  */
 
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Box, Text, useInput } from 'ink';
 import { isSgrMouseInput } from './transcript-window.js';
 import chalk from 'chalk';
@@ -93,6 +93,16 @@ export default function VimInput({
   // input, or another paste path writes first.
   lastValueRef.current = value;
 
+  // The last value this component produced. A different value from the
+  // parent (Tab completion, history recall) moves the cursor to the end so
+  // the next keystroke appends instead of landing inside the new text.
+  const ownValueRef = useRef(value);
+  useEffect(() => {
+    if (value === ownValueRef.current) return;
+    ownValueRef.current = value;
+    setCursor(value.length);
+  }, [value]);
+
   // Keep cursor in bounds when value changes externally
   const clampedCursor = Math.min(cursor, mode === 'normal' ? Math.max(0, value.length - 1) : value.length);
 
@@ -107,6 +117,7 @@ export default function VimInput({
   }, [value]);
 
   const updateValue = useCallback((newVal: string, newCursor: number) => {
+    ownValueRef.current = newVal;
     onChange(newVal);
     setCursor(Math.max(0, Math.min(newCursor, mode === 'normal' ? Math.max(0, newVal.length - 1) : newVal.length)));
     lastValueRef.current = newVal;
@@ -417,6 +428,7 @@ export default function VimInput({
       if (undoStack.length > 0) {
         const prev = undoStack[undoStack.length - 1];
         setUndoStack(s => s.slice(0, -1));
+        ownValueRef.current = prev;
         onChange(prev);
         setCursor(Math.min(clampedCursor, Math.max(0, prev.length - 1)));
         lastValueRef.current = prev;

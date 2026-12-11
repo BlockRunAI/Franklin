@@ -108,3 +108,35 @@ test('the menu window keeps the selection in view', () => {
   assert.equal(slashMenuWindowStart(4, 3), 0);
   assert.equal(slashMenuWindowStart(20, 10, 1), 10);
 });
+
+test('after Tab completion or history recall, typing appends at the end (plain and Vim input)', async () => {
+  const React = (await import('react')).default;
+  const { render, useInput } = await import('ink');
+  const { PassThrough } = await import('node:stream');
+  const { PromptTextInput } = await import('../dist/ui/app.js');
+  const VimInput = (await import('../dist/ui/vim-input.js')).default;
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+  for (const [label, Input] of [['plain', PromptTextInput], ['vim', VimInput]]) {
+    const stdin = new PassThrough();
+    Object.assign(stdin, { isTTY: true, setRawMode() {}, ref() {}, unref() {} });
+    const stdout = new PassThrough();
+    Object.assign(stdout, { isTTY: true, columns: 80, rows: 24 });
+    stdout.on('data', () => {});
+    let latest = '';
+    // The parent swaps the value on Tab, the way app.tsx completes a command.
+    function Harness() {
+      const [value, setValue] = React.useState('');
+      latest = value;
+      useInput((_ch, key) => { if (key.tab) setValue('/delete '); });
+      return React.createElement(Input, { value, onChange: setValue, onSubmit: () => {}, focus: true });
+    }
+    const app = render(React.createElement(Harness), { stdin, stdout, debug: true, exitOnCtrlC: false, patchConsole: false });
+    try {
+      for (const key of ['/', 'd', 'e', 'l', '\t', '3']) { stdin.write(key); await tick(); }
+      assert.equal(latest, '/delete 3', `${label}: argument lands after the completed command`);
+    } finally {
+      app.unmount();
+    }
+  }
+});
