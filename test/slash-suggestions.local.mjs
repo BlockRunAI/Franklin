@@ -106,6 +106,8 @@ test('a skill whose name prefixes a built-in runs itself unless the user picks a
   assert.equal(slashMenu('/Do', listSlashCommands(mixed)).items[0].command, '/Do');
   assert.equal(enter('/Do', { skills: mixed }), '/Do');
   assert.equal(enter('/MOD'), '/model', 'built-ins still match in any case');
+  assert.equal(enter('/AUTO'), '/auto', 'a built-in typed in full in another case is sent by its real name');
+  assert.equal(enter('/EXPLAIN'), 'complete:/explain ');
   const hidden = [{ name: 'mod', description: 'x', hidden: true }];
   assert.equal(slashMenu('/mod', listSlashCommands(hidden)).items[0].command, '/model');
   assert.equal(enter('/mod', { skills: hidden }), '/mod');
