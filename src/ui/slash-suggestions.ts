@@ -41,8 +41,11 @@ export function slashMenu(input: string, commands: readonly SlashCommandEntry[])
   return bySubstring.length > 0 ? { token, items: bySubstring, prefix: false } : null;
 }
 
+/** Enter's outcome: send this text, or put it in the composer to finish. */
+export type SlashSubmit = { kind: 'submit'; text: string } | { kind: 'complete'; text: string };
+
 /**
- * What Enter submits. Enter runs the highlighted command only when the user
+ * What Enter does. Enter runs the highlighted command only when the user
  * can see it and it is what they started typing:
  *   - the menu is on screen (never while the agent is busy or the input is a
  *     recalled history entry, when no menu is drawn);
@@ -50,7 +53,8 @@ export function slashMenu(input: string, commands: readonly SlashCommandEntry[])
  *     shown, never run);
  *   - a token that is already a command or skill runs as typed unless the
  *     user moved the highlight, so a skill named `/do` runs, not `/doctor`.
- * Anything else is submitted exactly as typed.
+ * Anything else is submitted exactly as typed. A chosen command that needs
+ * an argument (`/explain <file>`) is completed into the composer, not sent.
  */
 export function resolveSlashSubmit(
   submitted: string,
@@ -60,12 +64,17 @@ export function resolveSlashSubmit(
     selectedIndex: number;
     isKnown: (token: string) => boolean;
   },
-): string {
+): SlashSubmit {
   const { menu, menuVisible, selectedIndex, isKnown } = opts;
-  if (!menu || !menuVisible || !menu.prefix) return submitted;
-  if (submitted.toLowerCase() !== menu.token) return submitted;
-  if (selectedIndex === 0 && isKnown(menu.token)) return submitted;
-  return menu.items[selectedIndex]?.command ?? submitted;
+  const asTyped: SlashSubmit = { kind: 'submit', text: submitted };
+  if (!menu || !menuVisible || !menu.prefix) return asTyped;
+  if (submitted.toLowerCase() !== menu.token) return asTyped;
+  if (selectedIndex === 0 && isKnown(menu.token)) return asTyped;
+  const chosen = menu.items[selectedIndex];
+  if (!chosen) return asTyped;
+  return chosen.args
+    ? { kind: 'complete', text: `${chosen.command} ` }
+    : { kind: 'submit', text: chosen.command };
 }
 
 /** First visible row of the menu window, keeping the selection in view. */
