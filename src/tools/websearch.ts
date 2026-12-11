@@ -161,10 +161,18 @@ function stripTags(html: string): string {
     .replace(/\s+/g, ' ');
 }
 
+/** `2026-01 (January 2026)`, both halves from one clock read and the local zone. */
+function currentMonth(now: Date = new Date()): string {
+  return `${localDate(now).slice(0, 7)} (${now.toLocaleString('en-US', { month: 'long', year: 'numeric' })})`;
+}
+
 export const webSearchCapability: CapabilityHandler = {
   spec: {
     name: 'WebSearch',
-    description: `Search the web and use the results to inform responses. Returns titles, URLs, and snippets.
+    // A getter, read each time the tool list is sent, so a process that runs
+    // into a new month does not keep advertising the month it started in.
+    get description() {
+      return `Search the web and use the results to inform responses. Returns titles, URLs, and snippets.
 
 Usage:
 - Provides up-to-date information beyond training data cutoff
@@ -179,7 +187,8 @@ Sources:
 
 This is MANDATORY — never skip including sources when using web search results.
 
-IMPORTANT — The current date is ${localDate().slice(0, 7)} (${new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })}). Use the current year when searching for recent information, documentation, or current events.`,
+IMPORTANT — The current date is ${currentMonth()}. Use the current year when searching for recent information, documentation, or current events.`;
+    },
     input_schema: {
       type: 'object',
       properties: {

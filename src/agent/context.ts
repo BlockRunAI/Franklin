@@ -15,7 +15,7 @@ import { renderExperienceSection, experienceScope } from '../learnings/experienc
 import { scanForInjection } from './injection-scan.js';
 import { isKeyMode, resolvePayMode } from '../payments/auth-mode.js';
 import { sanitizeSubprocessEnv } from '../tools/subprocess-env.js';
-import { localDate } from '../local-date.js';
+import { promptDate } from '../local-date.js';
 
 // ─── System Instructions Assembly ──────────────────────────────────────────
 // Composable prompt sections — each independently maintainable and conditionally includable.
@@ -525,7 +525,10 @@ export function assembleInstructions(workingDir: string, model?: string): string
   const billing = payMode.kind === 'key' ? 'key' : `wallet:${payMode.chain}`;
   const cacheKey = model ? `${workingDir}::${model}::${billing}` : `${workingDir}::${billing}`;
   const cached = _instructionCache.get(cacheKey);
-  if (cached) return cached;
+  // A process can outlive the day it started (desktop, serve, Telegram), and
+  // new sessions and subagents start from this cache, so hand them today's
+  // date rather than rebuilding everything (learnings, git, memory) daily.
+  if (cached) return withCurrentDate(cached);
 
   const parts: string[] = [
     getCoreInstructions(),
@@ -721,6 +724,25 @@ function readProjectConfig(dir: string): string | null {
 
 // ─── Environment ───────────────────────────────────────────────────────────
 
+const DATE_LINE_PREFIX = '- Date: ';
+const DATE_LINE_RE = /^- Date: .*$/m;
+
+/**
+ * Return the instructions with the Environment section's date set to today.
+ * Sessions keep one instruction array for their whole life, so a session
+ * open past midnight (desktop, serve, Telegram, a /loop) would otherwise keep
+ * telling the model the day it started. Only the `# Environment` part is
+ * touched; a "- Date:" line in memory or project docs stays as written. The
+ * text changes at most twice a day (local and UTC midnight), so the prompt
+ * cache still holds between those points.
+ */
+export function withCurrentDate(parts: readonly string[], now: Date = new Date()): string[] {
+  const line = `${DATE_LINE_PREFIX}${promptDate(now)}`;
+  return parts.map(part =>
+    part.startsWith('# Environment') ? part.replace(DATE_LINE_RE, line) : part,
+  );
+}
+
 function buildEnvironmentSection(workingDir: string): string {
   const lines: string[] = ['# Environment'];
   lines.push(`- Primary working directory: ${workingDir}`);
@@ -745,12 +767,9 @@ function buildEnvironmentSection(workingDir: string): string {
     lines.push('- Is a git repository: false');
   }
 
-  // Date — the user's calendar day, labelled with its zone. Market close times
-  // and other tool output carry bare UTC dates, so the UTC day is stated too;
-  // without it the model misreads what "ends 2027-01-01" means tonight.
-  const now = new Date();
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time';
-  lines.push(`- Date: ${localDate(now)} (${timeZone}; UTC date ${now.toISOString().slice(0, 10)})`);
+  // Date (local day, zone, UTC day). Long sessions refresh it per turn
+  // through withCurrentDate(); keep the `- Date: ` prefix in step with it.
+  lines.push(`${DATE_LINE_PREFIX}${promptDate()}`);
 
   // Franklin runtime wallet info — so the agent can answer "where is my wallet"
   // without grep'ing the filesystem.

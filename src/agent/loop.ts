@@ -88,6 +88,7 @@ import type {
   ImageSegment,
 } from './types.js';
 import { FREE_DEFAULT_MODEL, freeVisionModel, isFreeModelId } from '../free-models.js';
+import { withCurrentDate } from './context.js';
 
 /**
  * Atomically replace all elements in a history array.
@@ -1425,7 +1426,8 @@ async function runInteractiveSession(
       }
 
       // Inject ultrathink instruction when mode is active
-      const systemParts = [...config.systemInstructions];
+      // withCurrentDate copies the array, so the config is never mutated.
+      const systemParts = withCurrentDate(config.systemInstructions);
       if ((config as { ultrathink?: boolean }).ultrathink) {
         systemParts.push(
           '# Ultrathink Mode\n' +
