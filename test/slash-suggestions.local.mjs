@@ -229,6 +229,11 @@ test('market end and close times reach the model labelled UTC, with the time', a
   assert.equal(marketTimeLabel(1.7e30), '1.7e+30');
   assert.equal(marketTimeLabel(Number.NaN), 'NaN');
   assert.equal(marketTimeLabel(42), '42');
+  // Impossible calendar values are shown as given, not rolled to another day.
+  assert.equal(marketTimeLabel('2027-02-30T00:00:00Z'), '2027-02-30T00:00:00Z');
+  assert.equal(marketTimeLabel('2027-01-01T25:00:00Z'), '2027-01-01T25:00:00Z');
+  assert.equal(marketTimeLabel('2027-13-01'), '2027-13-01');
+  assert.equal(marketTimeLabel('2028-02-29T12:00:00Z'), '2028-02-29 12:00 UTC', 'leap day is real');
 
   const fs = await import('node:fs');
   const src = fs.readFileSync(new URL('../dist/tools/prediction.js', import.meta.url), 'utf8');
