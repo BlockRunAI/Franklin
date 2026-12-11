@@ -232,25 +232,39 @@ async function extractPaymentReq(response: Response): Promise<string | null> {
  * system prompt gives both the local and the UTC date; a bare
  * `ends 2027-01-01` read on a New York evening looked like "tomorrow" for a
  * market closing within hours. Zoned timestamps and unix times are shown in
- * UTC with the time; a date with no zone, or anything unparseable, is shown
- * as given rather than mislabelled.
+ * UTC with the time; a date or time with no zone is shown without one, and
+ * anything else is shown whole, so a zone is never cut off or invented.
  */
 export function marketTimeLabel(value: unknown): string {
-  const asUtc = (ms: number) => {
-    const iso = new Date(ms).toISOString();
+  const asUtc = (ms: number): string | null => {
+    const d = new Date(ms);
+    const year = d.getUTCFullYear();
+    // Anything outside this range is a unit or data error, not a market time.
+    if (!Number.isFinite(d.getTime()) || year < 2000 || year > 2200) return null;
+    const iso = d.toISOString();
     return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
   };
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    // Predexon sends unix seconds; accept milliseconds too.
-    return asUtc(value > 1e12 ? value : value * 1000);
-  }
+  const fromNumber = (n: number): string | null => {
+    // Unix seconds (Predexon), milliseconds, microseconds or nanoseconds.
+    const ms = n >= 1e17 ? n / 1e6 : n >= 1e14 ? n / 1e3 : n >= 1e11 ? n : n * 1000;
+    return asUtc(ms);
+  };
+  if (typeof value === 'number') return (Number.isFinite(value) && fromNumber(value)) || String(value);
   const text = String(value ?? '').trim();
-  if (/^\d{9,13}$/.test(text)) return marketTimeLabel(Number(text));
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
-    const ms = Date.parse(text);
-    if (Number.isFinite(ms)) return asUtc(ms);
+  if (/^\d{9,19}$/.test(text)) return fromNumber(Number(text)) ?? text;
+  const zoned = text.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|UTC|GMT|[+-]\d{2}(?::?\d{2})?)$/i);
+  if (zoned) {
+    const [, day, time, zone] = zoned;
+    const offset = /^(z|utc|gmt)$/i.test(zone) ? 'Z'
+      : /^[+-]\d{2}$/.test(zone) ? `${zone}:00`
+      : zone.length === 5 ? `${zone.slice(0, 3)}:${zone.slice(3)}` : zone;
+    const label = asUtc(Date.parse(`${day}T${time}${offset}`));
+    if (label) return label;
   }
-  return text.replace('T', ' ').slice(0, 16);
+  const local = text.match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?)?$/);
+  if (local) return local[2] ? `${local[1]} ${local[2]}` : local[1];
+  // Unrecognised: show it whole rather than cut a zone off it.
+  return text.slice(0, 40);
 }
 
 function asNumber(value: unknown): number | null {

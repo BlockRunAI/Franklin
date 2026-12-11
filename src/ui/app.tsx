@@ -660,14 +660,15 @@ function enableTranscriptMouseScroll(): (() => void) | undefined {
  * shows up in both.
  */
 export function buildHelpNote(sections: readonly SlashCommandSection[]): string {
-  const label = (e: SlashCommandEntry) => (e.args ? `${e.command} ${e.args}` : e.command);
-  const width = Math.min(30, Math.max(...sections.flatMap(sec => sec.entries.map(e => label(e).length))) + 2);
+  const label = (e: SlashCommandEntry) => (e.usage ? `${e.command} ${e.usage}` : e.command);
+  const width = Math.min(32, Math.max(...sections.flatMap(sec => sec.entries.map(e => label(e).length))) + 2);
   return [
     chalk.bold('Commands'),
     ...sections.flatMap(section => [
       '',
       chalk.dim(`  ── ${section.title} ──`),
-      ...section.entries.map(e => `  ${chalk.cyan(label(e).padEnd(width))}${e.description}`),
+      // Always at least one space: a long skill name must not run into its description.
+      ...section.entries.map(e => `  ${chalk.cyan(label(e).padEnd(width - 1))} ${e.description}`),
     ]),
     '',
     chalk.dim('  Type / for suggestions as you type.'),
