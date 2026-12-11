@@ -13,12 +13,14 @@ const commands = listSlashCommands();
 const names = (menu) => menu?.items.map((item) => item.command);
 const enter = (typed, { skills = [], visible = true, index = 0 } = {}) => {
   const list = listSlashCommands(skills);
-  return resolveSlashSubmit(typed, {
+  const result = resolveSlashSubmit(typed, {
     menu: slashMenu(typed, list),
     menuVisible: visible,
     selectedIndex: index,
     isKnown: (token) => isKnownSlashCommand(token, skills),
   });
+  // 'complete:' marks text put back in the composer rather than sent.
+  return result.kind === 'submit' ? result.text : `complete:${result.text}`;
 };
 
 test('every dispatchable command is in the menu with a description, and nothing else is', () => {
@@ -138,5 +140,25 @@ test('after Tab completion or history recall, typing appends at the end (plain a
     } finally {
       app.unmount();
     }
+  }
+});
+
+test('a command that needs an argument is completed into the composer, and a bare one prints usage', async () => {
+  const needArgs = commands.filter((c) => c.args).map((c) => c.command).sort();
+  assert.deepEqual(needArgs, ['/doc', '/explain', '/find', '/refactor', '/scaffold', '/search']);
+  assert.equal(enter('/expl'), 'complete:/explain ');
+  assert.equal(enter('/sea'), 'complete:/search ');
+  assert.equal(enter('/ultrat'), '/ultrathink', 'a command with a bare form still runs');
+  assert.equal(enter('/mo', { index: 1 }), '/moa');
+
+  const { handleSlashCommand } = await import('../dist/agent/commands.js');
+  for (const name of needArgs) {
+    const events = [];
+    const result = await handleSlashCommand(name, {
+      history: [], config: {}, client: null, sessionId: 'qa', onEvent: (event) => events.push(event),
+    });
+    assert.equal(result.handled, true, `${name} alone is handled, not sent to the model`);
+    const text = events.filter((e) => e.kind === 'text_delta').map((e) => e.text).join('');
+    assert.match(text, new RegExp(`^Usage: \\${name} <`), `${name} prints usage, not "Unknown command"`);
   }
 });

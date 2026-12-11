@@ -667,7 +667,7 @@ const COMMAND_ALIASES: Record<string, string> = {
  * coding and git macros come last: they still match when typed, but never
  * fill the first screen of a bare `/`.
  */
-const COMMAND_INFO: Record<string, { description: string; group: 'core' | 'code' }> = {
+const COMMAND_INFO: Record<string, { description: string; group: 'core' | 'code'; args?: string }> = {
   '/model': { description: 'Switch model, or open the picker', group: 'core' },
   '/wallet': { description: 'Wallet address and balance', group: 'core' },
   '/cost': { description: 'What this session has cost', group: 'core' },
@@ -712,12 +712,12 @@ const COMMAND_INFO: Record<string, { description: string; group: 'core' | 'code'
   '/test': { description: 'Run the project tests', group: 'code' },
   '/fix': { description: 'Fix the last error discussed', group: 'code' },
   '/debug': { description: 'Analyze the latest error', group: 'code' },
-  '/explain': { description: 'Explain a file or code', group: 'code' },
-  '/search': { description: 'Search files for text', group: 'code' },
-  '/find': { description: 'Find files by pattern', group: 'code' },
-  '/refactor': { description: 'Refactor code', group: 'code' },
-  '/scaffold': { description: 'Generate boilerplate', group: 'code' },
-  '/doc': { description: 'Write documentation for code', group: 'code' },
+  '/explain': { description: 'Explain a file or code', group: 'code', args: '<file>' },
+  '/search': { description: 'Search files for text', group: 'code', args: '<text>' },
+  '/find': { description: 'Find files by pattern', group: 'code', args: '<pattern>' },
+  '/refactor': { description: 'Refactor code', group: 'code', args: '<what to change>' },
+  '/scaffold': { description: 'Generate boilerplate', group: 'code', args: '<what to build>' },
+  '/doc': { description: 'Write documentation for code', group: 'code', args: '<file>' },
   '/init': { description: 'Summarize this project', group: 'code' },
   '/todo': { description: 'Find TODO and FIXME comments', group: 'code' },
   '/deps': { description: 'List dependencies', group: 'code' },
@@ -738,6 +738,18 @@ const COMMAND_INFO: Record<string, { description: string; group: 'core' | 'code'
   '/unstash': { description: 'Reapply stashed changes', group: 'code' },
 };
 
+/**
+ * Commands that only dispatch with an argument (`/explain <file>`): an ARG
+ * prefix with a trailing space and no bare form. The menu completes these into
+ * the composer instead of sending them, and a bare one prints its usage.
+ */
+function commandsNeedingArgs(): string[] {
+  return ARG_COMMANDS
+    .filter(c => c.prefix.endsWith(' '))
+    .map(c => c.prefix.trim())
+    .filter(name => !(name in DIRECT_COMMANDS) && !ARG_COMMANDS.some(c => c.prefix === name));
+}
+
 /** Every built-in command name that dispatches, aliases included. */
 export function builtInSlashCommandNames(): string[] {
   return [...new Set([
@@ -753,6 +765,8 @@ export function builtInSlashCommandNames(): string[] {
 export interface SlashCommandEntry {
   command: string;
   description: string;
+  /** Argument hint, set when the command does nothing without one. */
+  args?: string;
   /** Coding and git macros sort after everything else. */
   code: boolean;
   skill: boolean;
@@ -773,8 +787,13 @@ export interface SlashSkillInfo {
  */
 export function listSlashCommands(skills: readonly SlashSkillInfo[] = []): SlashCommandEntry[] {
   const builtIns = new Set(builtInSlashCommandNames());
-  const entries = Object.entries(COMMAND_INFO).map(([command, info]) => ({
-    command, description: info.description, code: info.group === 'code', skill: false,
+  const needsArgs = new Set(commandsNeedingArgs());
+  const entries: SlashCommandEntry[] = Object.entries(COMMAND_INFO).map(([command, info]) => ({
+    command,
+    description: info.description,
+    ...(needsArgs.has(command) ? { args: info.args ?? '<argument>' } : {}),
+    code: info.group === 'code',
+    skill: false,
   }));
   const skillEntries = skills
     .filter(s => !s.hidden && !builtIns.has(`/${s.name}`))
@@ -1537,6 +1556,14 @@ export async function handleSlashCommand(
   // Simple rewrite commands (exact match)
   if (input in REWRITE_COMMANDS) {
     return { handled: false, rewritten: REWRITE_COMMANDS[input] };
+  }
+
+  // A bare argument command (`/explain`) would otherwise fall through to
+  // "Unknown command"; tell the user what it needs instead.
+  if (commandsNeedingArgs().includes(input)) {
+    ctx.onEvent({ kind: 'text_delta', text: `Usage: ${input} ${COMMAND_INFO[input]?.args ?? '<argument>'}\n` });
+    emitDone(ctx);
+    return { handled: true };
   }
 
   // Argument-based rewrite commands (prefix match)

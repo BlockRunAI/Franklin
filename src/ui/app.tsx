@@ -1454,17 +1454,27 @@ function RunCodeApp({
     }
   }, { isActive: ready && mode === 'input' });
 
-  const handleSubmit = useCallback((value: string) => {
+  // `replay` marks a message queued during a turn and sent when it ended:
+  // it goes out exactly as it was queued, never through the slash menu.
+  const handleSubmit = useCallback((value: string, source: 'typed' | 'replay' = 'typed') => {
     const submitted = value.trim();
     // Enter on a partial slash token runs the highlighted command, but only
     // when the menu is on screen and the token is not a command or skill of
     // its own (see resolveSlashSubmit). Otherwise submit exactly what was typed.
-    const trimmed = resolveSlashSubmit(submitted, {
-      menu: slashMenuState,
-      menuVisible: slashMenuVisible,
-      selectedIndex: slashSuggestionIdx,
-      isKnown: token => isKnownSlashCommand(token, menuSkills),
-    });
+    const resolved = source === 'replay'
+      ? { kind: 'submit' as const, text: submitted }
+      : resolveSlashSubmit(submitted, {
+        menu: slashMenuState,
+        menuVisible: slashMenuVisible,
+        selectedIndex: slashSuggestionIdx,
+        isKnown: token => isKnownSlashCommand(token, menuSkills),
+      });
+    if (resolved.kind === 'complete') {
+      setInput(resolved.text);
+      setHistoryIdx(-1);
+      return;
+    }
+    const trimmed = resolved.text;
     if (!trimmed) return;
 
     // Exit commands bypass the busy-queue gate — if the user wants out,
@@ -1871,7 +1881,7 @@ function RunCodeApp({
       },
     };
     (globalThis as Record<string, unknown>).__franklin_submit = (msg: string) => {
-      handleSubmit(msg);
+      handleSubmit(msg, 'replay');
     };
     return () => {
       delete (globalThis as Record<string, unknown>).__franklin_ui;
@@ -1935,7 +1945,8 @@ function RunCodeApp({
   const slashRows = Math.max(1, Math.min(SLASH_MENU_ROWS, termRows - 16));
   const slashWindowStart = slashMenuWindowStart(slashItems.length, slashSuggestionIdx, slashRows);
   const slashWindowEnd = Math.min(slashItems.length, slashWindowStart + slashRows);
-  const slashNameWidth = Math.min(24, Math.max(10, ...slashItems.map(item => item.command.length + 2)));
+  const slashNameWidth = Math.min(28, Math.max(10, ...slashItems.map(item =>
+    (item.args ? item.command.length + item.args.length + 1 : item.command.length) + 2)));
 
   return (
     <Box flexDirection="column" height={termRows} overflow="hidden">
@@ -2350,7 +2361,7 @@ function RunCodeApp({
                 return (
                   <Text key={item.command} wrap="truncate-end">
                     <Text color={selected ? 'cyan' : undefined} bold={selected}>
-                      {selected ? '› ' : '  '}{item.command.padEnd(slashNameWidth)}
+                      {selected ? '› ' : '  '}{(item.args ? `${item.command} ${item.args}` : item.command).padEnd(slashNameWidth)}
                     </Text>
                     <Text dimColor>{item.skill ? `skill · ${item.description}` : item.description}</Text>
                   </Text>
