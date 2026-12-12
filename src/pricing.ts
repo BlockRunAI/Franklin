@@ -88,6 +88,12 @@ const LEGACY_PRICING: Record<string, TokenPricing> = {
   'openai/gpt-6-sol': { input: 2.0, output: 10.0 },
   'openai/gpt-6.1-sol': { input: 2.0, output: 10.0 }, // refreshed Sol, live 2026-10-20 (same base rate as 6 Sol)
   'openai/gpt-6.2-sol': { input: 2.0, output: 10.0 }, // live 2026-11-27 — gpt-5.5 / gpt-5.4's successor in the router
+  // GPT-6.3 Astra (live 2026-12-11, Base + Solana): a verified tool fallback
+  // since router-core ccd2d00, where it replaced GPT-6.2 Astra. Base rate only;
+  // cached input ($0.40), cache writes ($10) and the whole-request $16/$60
+  // rate above 272K input come from the catalog once it lists the model (the
+  // bundled snapshot and model-catalog main do not yet).
+  'openai/gpt-6.3-astra': { input: 8.0, output: 40.0 },
   'openai/gpt-6-luna': { input: 0.1, output: 0.5 },
   'openai/gpt-5.1': { input: 1.25, output: 10.0 },
   'openai/gpt-4.1-nano': { input: 0.1, output: 0.4 },

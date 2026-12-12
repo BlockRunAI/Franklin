@@ -248,6 +248,7 @@ const MODEL_CONTEXT_WINDOWS: Record<string, number> = {
   'openai/gpt-6-astra': 128_000,
   'openai/gpt-6-sol': 128_000,
   'openai/gpt-6.2-sol': 128_000,
+  'openai/gpt-6.3-astra': 128_000, // 1.05M advertised; whole request bills $16/$60 above 272K
   'openai/gpt-6-luna': 128_000,
   'openai/gpt-5.1': 128_000,
   'openai/gpt-5.6-sol': 128_000,

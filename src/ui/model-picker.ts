@@ -67,6 +67,12 @@ const LEGACY_SHORTCUTS: Record<string, string> = {
   'gpt-6.1-sol': 'openai/gpt-6.1-sol',
   // GPT-6.2 Sol (live 2026-11-27, $2/$10, vision + tools) — explicit pin.
   'gpt-6.2-sol': 'openai/gpt-6.2-sol',
+  // GPT-6.3 Astra (live 2026-12-11, $8/$40, vision + reasoning, 1.05M ctx):
+  // OpenAI's Astra flagship. `astra` follows the newest Astra; `gpt-6.2-astra`
+  // (shared catalog) and `gpt-6-astra` keep pinning the older builds. `gpt`
+  // stays on Sol for the price reason above.
+  astra: 'openai/gpt-6.3-astra',
+  'gpt-6.3-astra': 'openai/gpt-6.3-astra',
   'gpt-5.1': 'openai/gpt-5.1',
   'gpt-5.6-sol': 'openai/gpt-5.6-sol',
   'gpt-5.6-terra': 'openai/gpt-5.6-terra',
