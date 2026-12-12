@@ -73,6 +73,10 @@ const LEGACY_PRICING: Record<string, TokenPricing> = {
   'anthropic/claude-sonnet-4.6': { input: 3.0, output: 15.0 },
   'anthropic/claude-sonnet-4.5': { input: 3.0, output: 15.0 },
   'anthropic/claude-haiku-4.5': { input: 1.0, output: 5.0 },
+  // Haiku 5.5 (live catalog 2026-12-06): an Auto fallback since router-core
+  // cc1b561. Base rate only; the catalog's long_context tier ($0.50/$2.50 above
+  // 100K input) carries the step.
+  'anthropic/claude-haiku-5.5': { input: 0.1, output: 0.5 },
   // Retired 2026-07-14: the gateway 400s on the dated id (undated is canonical).
   // Kept for cost lookup on sessions recorded before the switch.
   'anthropic/claude-haiku-4.5-20251001': { input: 1.0, output: 5.0 },
@@ -179,6 +183,9 @@ const LEGACY_PRICING: Record<string, TokenPricing> = {
   // context, multimodal (image+text), returns reasoning_content. Pricier
   // than the K2.x line it replaced ($3/$15 vs K2.7's $0.95/$4).
   'moonshot/kimi-k3': { input: 3.0, output: 15.0 },
+  // K3.1 Pro (live catalog): the Kimi flagship, `kimi` resolves to it, and it
+  // sits in router-core's chains, so it needs an offline price too.
+  'moonshot/kimi-k3.1-pro': { input: 2.0, output: 10.0 },
   // PROMOTION (active ~2026-04): flat $0.001/call for all GLM models
   'zai/glm-5': { input: 1.0, output: 3.2 }, // flat promo ended 2026-06-06; raised upstream 2026-08-07
   'zai/glm-5.1': { input: 1.40, output: 4.40 }, // launch promo ended 2026-06-05 — per-token now

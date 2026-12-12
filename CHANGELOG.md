@@ -22,6 +22,12 @@ BlockRun gateways answer both with DeepSeek V4.1 Flash. Bump
   tool fallbacks; its successor was already listed (#292).
 - Sonnet 5.5 gets its own measured routing scores from a paired calibration
   against Sonnet 5. No Auto primary changes (#292).
+- **Haiku 5.5 and Kimi K3.1 Pro are priced offline and read images.** Both
+  sit in Auto's chains (and `kimi` resolves to K3.1 Pro), but neither had a
+  row in the offline price table, so without the live catalog their cost
+  estimate read $0, and the vision guard treated them as text-only. Haiku 5.5
+  is $0.10/$0.50 and Kimi K3.1 Pro $2/$10. A new test fails whenever a
+  router-core repin puts a model into the chains that Franklin cannot price.
 
 ## Franklin Agent 3.49.43 — /help lists everything, market times in UTC
 

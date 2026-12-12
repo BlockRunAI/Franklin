@@ -13470,6 +13470,29 @@ test('2026-10-20: bare flash / glm follow their flagships, price-neutral and on 
   }
 });
 
+test('every model in router-core\'s chains has an offline price and a known vision flag', async () => {
+  // A router-core repin can put a model into Auto's chains that Franklin has
+  // never seen. Without a static row, its offline estimate reads $0 and the
+  // vision guard treats it as text-only. Haiku 5.5 (cc1b561) and Kimi K3.1
+  // Pro both slipped through that way.
+  const { DEFAULT_ROUTING_CONFIG, DEFAULT_MODEL_CAPABILITIES } = await import('@blockrun/router-core');
+  const { hasHistoricalPrice } = await import('../dist/pricing.js');
+  const { isFreeModelId } = await import('../dist/free-models.js');
+  const { isVisionModel } = await import('../dist/router/vision.js');
+  for (const set of ['tiers', 'ecoTiers', 'premiumTiers', 'agenticTiers']) {
+    for (const [tier, cfg] of Object.entries(DEFAULT_ROUTING_CONFIG[set] ?? {})) {
+      for (const id of [cfg.primary, ...cfg.fallback]) {
+        if (isFreeModelId(id)) continue;
+        assert.equal(hasHistoricalPrice(id), true, `${set}.${tier}: ${id} has no offline price`);
+      }
+    }
+  }
+  for (const id of ['anthropic/claude-haiku-5.5', 'moonshot/kimi-k3.1-pro']) {
+    assert.equal(DEFAULT_MODEL_CAPABILITIES[id]?.supportsVision, true, id);
+    assert.equal(isVisionModel(id), true, `${id} takes images (catalog and router-core agree)`);
+  }
+});
+
 test('2026-10-20: deepseek-v4.1-flash is priced and pinnable; the dead nvidia DeepSeek SKUs are not free', async () => {
   const { resolveModel } = await import('../dist/ui/model-picker.js');
   const { MODEL_PRICING } = await import('../dist/pricing.js');
