@@ -38,6 +38,7 @@ const VISION_MODELS = new Set<string>([
   'anthropic/claude-sonnet-4.6',
   'anthropic/claude-sonnet-4.5',
   'anthropic/claude-haiku-4.5',
+  'anthropic/claude-haiku-5.5', // vision-tagged in the live catalog (2026-12-06)
   // 2026-10 additions — vision-tagged in the live catalog. Listed after the
   // existing rows so pickVisionSibling's same-family pick is unchanged.
   'anthropic/claude-fable-5.1',
@@ -105,6 +106,7 @@ const VISION_MODELS = new Set<string>([
   // Moonshot — K3 is the flagship; the K2.x line is hidden from /v1/models
   // but still served (probed 2026-08-29) and is catalogued as multimodal.
   'moonshot/kimi-k3',
+  'moonshot/kimi-k3.1-pro', // the current flagship; vision in the catalog and router-core
   'moonshot/kimi-k2.7',
   'moonshot/kimi-k2.6',
   'moonshot/kimi-k2.5',

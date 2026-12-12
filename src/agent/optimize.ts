@@ -53,6 +53,8 @@ const MODEL_MAX_OUTPUT: Record<string, number> = {
   // stayed capped. blockrun#266 corrected the gateway and it is live, so the
   // real ceiling is now reachable.
   'anthropic/claude-haiku-4.5': 64_000,
+  // Haiku 5.5: catalog max_output, 2026-12-06 (not probed).
+  'anthropic/claude-haiku-5.5': 128_000,
   // GPT-6.2 Sol / GPT-6 Luna: catalog max_output, 2026-11-27 (not probed).
   'openai/gpt-6.2-sol': 128_000,
   'openai/gpt-6-luna': 128_000,

@@ -1,5 +1,34 @@
 # Changelog
 
+## Franklin Agent 3.49.44 — MiMo V2.5 retired; router-core cc1b561 (Haiku 5.5 fallbacks)
+
+No provider serves Xiaomi MiMo V2.5 or V2.5 Pro since 2026-12-11, and the
+BlockRun gateways answer both with DeepSeek V4.1 Flash. Bump
+@blockrun/router-core to cc1b561 (root and Desktop pins).
+
+- **MiMo shortcuts name the model that answers.** `mimo`, `mimo-v2.5`,
+  `mimo-v2.5-pro`, `mimo-vision` and `xiaomi` resolve to
+  `deepseek/deepseek-v4.1-flash`, so `/model mimo` no longer shows and prices
+  MiMo while DeepSeek replies (#292).
+- **Both MiMo ids are priced at the served model's $0.14/$0.28** in the
+  offline price table. MiMo V2.5 Pro was $0.435/$0.87; V2.5 already cost the
+  same (#292).
+- **An image turn pinned to `xiaomi/mimo-v2.5` goes to a vision model.** It
+  left the vision list, because DeepSeek V4.1 Flash, which answers it, is
+  text-only here (#292).
+- **Auto: Claude Haiku 5.5 replaces Haiku 4.5** in the agentic (tool-using)
+  SIMPLE and MEDIUM fallback chains: $0.10/$0.50 with a 1M context, against
+  $1/$5 at 200K, and tool calls verified live. MiMo V2.5 leaves the verified
+  tool fallbacks; its successor was already listed (#292).
+- Sonnet 5.5 gets its own measured routing scores from a paired calibration
+  against Sonnet 5. No Auto primary changes (#292).
+- **Haiku 5.5 and Kimi K3.1 Pro are priced offline and read images.** Both
+  sit in Auto's chains (and `kimi` resolves to K3.1 Pro), but neither had a
+  row in the offline price table, so without the live catalog their cost
+  estimate read $0, and the vision guard treated them as text-only. Haiku 5.5
+  is $0.10/$0.50 and Kimi K3.1 Pro $2/$10. A new test fails whenever a
+  router-core repin puts a model into the chains that Franklin cannot price.
+
 ## Franklin Agent 3.49.43 — /help lists everything, market times in UTC
 
 - **/help lists every command and your installed skills.** The terminal and
