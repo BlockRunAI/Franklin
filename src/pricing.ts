@@ -170,8 +170,8 @@ const LEGACY_PRICING: Record<string, TokenPricing> = {
   // New providers added upstream 2026-08 — priced from the live catalog.
   'tencent/hy3': { input: 0.132, output: 0.528 }, // retired 2026-09-24 (gateway redirects to qwen3.7-flash) — kept for session-cost records
   'tencent/hy4-preview': { input: 0.834, output: 2.501 }, // live 2026-10-20 — Tencent's current model
-  'xiaomi/mimo-v2.5-pro': { input: 0.435, output: 0.87 },
-  'xiaomi/mimo-v2.5': { input: 0.14, output: 0.28 }, // live 2026-10-20 — vision-capable, cheaper than Pro
+  'xiaomi/mimo-v2.5-pro': { input: 0.14, output: 0.28 }, // retired 2026-12-11 — served as deepseek-v4.1-flash (was $0.435/$0.87)
+  'xiaomi/mimo-v2.5': { input: 0.14, output: 0.28 }, // retired 2026-12-11 — served as deepseek-v4.1-flash (same price)
   // Mistral + Poolside paid tiers — live 2026-10-20.
   'mistral/mistral-large-4': { input: 1.36, output: 4.18 },
   'poolside/laguna-s-2.1': { input: 0.09, output: 0.18 }, // paid sibling of the free laguna-xs-2.1

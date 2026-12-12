@@ -7968,6 +7968,11 @@ test('picker trim: shortcuts for hidden models still resolve (muscle-memory pres
   assert.equal(resolveModel('nano'), 'openai/gpt-5-nano');
   // gpt-5-mini retires 2026-12-11 (gateway serves gpt-5.6-luna under it).
   assert.equal(resolveModel('mini'), 'openai/gpt-5.6-luna');
+  // MiMo V2.5 and V2.5 Pro retire 2026-12-11; the gateway serves both as
+  // deepseek-v4.1-flash, so every MiMo pin names it.
+  for (const pin of ['mimo', 'mimo-v2.5', 'mimo-v2.5-pro', 'mimo-vision', 'xiaomi']) {
+    assert.equal(resolveModel(pin), 'deepseek/deepseek-v4.1-flash', pin);
+  }
   // grok follows the public flagship: grok-4.5 from 2026-07-14, grok-4.7
   // from 2026-11-27 (same $2/$6). Explicit pins still resolve.
   assert.equal(resolveModel('grok'), 'xai/grok-4.7');
@@ -13399,7 +13404,6 @@ test('catalog sync 2026-10-20: every live gateway id is priced and pinnable', as
     'qwen/qwen3.8-max': [2, 6, 'qwen3.8-max'],
     'qwen/qwen3.8-flash': [0.15, 0.47, 'qwen3.8-flash'],
     'tencent/hy4-preview': [0.834, 2.501, 'hy4'],
-    'xiaomi/mimo-v2.5': [0.14, 0.28, 'mimo-v2.5'],
     'poolside/laguna-s-2.1': [0.09, 0.18, 'laguna-s'],
     'mistral/mistral-large-4': [1.36, 4.18, 'mistral'],
     'nvidia/muse-glimmer-30b': [0, 0, 'muse-glimmer'],
@@ -13456,10 +13460,12 @@ test('2026-10-20: bare flash / glm follow their flagships, price-neutral and on 
   // A vision-tagged new id must be recognised as vision, or an image turn on
   // `/model flash` would be swapped to a "vision sibling" the user never chose.
   for (const id of ['openai/gpt-6.1-sol', 'google/gemini-3.8-flash', 'google/gemini-4-argon', 'deepseek/deepseek-v4-flash-vision-exp',
-    'qwen/qwen3.8-flash', 'xiaomi/mimo-v2.5', 'mistral/mistral-large-4']) {
+    'qwen/qwen3.8-flash', 'mistral/mistral-large-4']) {
     assert.equal(isVisionModel(id), true, `${id} is vision-tagged in the live catalog`);
   }
-  for (const id of ['qwen/qwen3.8-max', 'tencent/hy4-preview', 'poolside/laguna-s-2.1']) {
+  // xiaomi/mimo-v2.5 retired 2026-12-11 and is answered by deepseek-v4.1-flash,
+  // so an image turn pinned to it must be steered to a vision sibling.
+  for (const id of ['qwen/qwen3.8-max', 'tencent/hy4-preview', 'poolside/laguna-s-2.1', 'xiaomi/mimo-v2.5']) {
     assert.equal(isVisionModel(id), false, `${id} is text-only`);
   }
 });

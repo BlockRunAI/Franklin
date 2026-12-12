@@ -79,7 +79,8 @@ const VISION_MODELS = new Set<string>([
   'google/gemini-3.8-flash',
   'deepseek/deepseek-v4-flash-vision-exp',
   'qwen/qwen3.8-flash',
-  'xiaomi/mimo-v2.5',
+  // xiaomi/mimo-v2.5 left 2026-12-11: retired, and the gateway answers it with
+  // deepseek-v4.1-flash, which is text-only here.
   'mistral/mistral-large-4',
   // Google — vision baked into every Gemini SKU we surface (flash-lite excepted)
   'google/gemini-4-argon',
