@@ -94,6 +94,9 @@ const LEGACY_PRICING: Record<string, TokenPricing> = {
   // rate above 272K input come from the catalog once it lists the model (the
   // bundled snapshot and model-catalog main do not yet).
   'openai/gpt-6.3-astra': { input: 8.0, output: 40.0 },
+  // GPT-6.2 Astra (2026-11-17): still served and pinnable (`gpt-6.2-astra` via
+  // model-catalog); without a row an offline estimate for it read $0.
+  'openai/gpt-6.2-astra': { input: 8.0, output: 40.0 },
   'openai/gpt-6-luna': { input: 0.1, output: 0.5 },
   'openai/gpt-5.1': { input: 1.25, output: 10.0 },
   'openai/gpt-4.1-nano': { input: 0.1, output: 0.4 },
