@@ -1,5 +1,21 @@
 # Changelog
 
+## Franklin Agent 3.49.45 — GPT-6.3 Astra; router-core ccd2d00
+
+OpenAI's GPT-6.3 Astra is live on every BlockRun gateway. Bump
+@blockrun/router-core to ccd2d00 (root and Desktop pins).
+
+- **GPT-6.3 Astra** (`openai/gpt-6.3-astra`) is in the model picker and
+  priced offline at $8/$40, the same as GPT-6.2 Astra; cached input, cache
+  writes and the whole-request $16/$60 rate above 272K input come from the
+  live catalog. It reads images. `/model gpt-6.3-astra` pins it, and the bare
+  `astra` follows the newest Astra. `gpt-6.2-astra` and `gpt-6-astra` still
+  pin the older builds, and `gpt` stays on GPT-6.2 Sol (#295).
+- **Auto: GPT-6.3 Astra takes GPT-6.2 Astra's place in the verified
+  tool-call fallbacks** (router-core ccd2d00). No Auto primary changes (#295).
+- **A pinned `gpt-6.2-astra` is priced offline** at $8/$40. It was priced
+  only through the live catalog, so without it the estimate read $0 (#295).
+
 ## Franklin Agent 3.49.44 — MiMo V2.5 retired; router-core cc1b561 (Haiku 5.5 fallbacks)
 
 No provider serves Xiaomi MiMo V2.5 or V2.5 Pro since 2026-12-11, and the
