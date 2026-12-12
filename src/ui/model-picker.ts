@@ -309,12 +309,14 @@ const LEGACY_SHORTCUTS: Record<string, string> = {
   tencent: 'tencent/hy4-preview',
   hy4: 'tencent/hy4-preview',
   'hy4-preview': 'tencent/hy4-preview',
-  mimo: 'xiaomi/mimo-v2.5-pro',
-  'mimo-v2.5-pro': 'xiaomi/mimo-v2.5-pro',
-  // MiMo V2.5 (non-Pro): cheaper and the vision-capable one ($0.14/$0.28).
-  'mimo-v2.5': 'xiaomi/mimo-v2.5',
-  'mimo-vision': 'xiaomi/mimo-v2.5',
-  xiaomi: 'xiaomi/mimo-v2.5-pro',
+  // No provider serves MiMo V2.5 or V2.5 Pro since 2026-12-11. The gateway
+  // redirects both to deepseek-v4.1-flash (blockrun CAT-025b), so these pins
+  // name the model that actually answers, like the o-series above.
+  mimo: 'deepseek/deepseek-v4.1-flash',
+  'mimo-v2.5-pro': 'deepseek/deepseek-v4.1-flash',
+  'mimo-v2.5': 'deepseek/deepseek-v4.1-flash',
+  'mimo-vision': 'deepseek/deepseek-v4.1-flash',
+  xiaomi: 'deepseek/deepseek-v4.1-flash',
   // `kimi` follows the Kimi flagship: K3.1 Pro since 2026-11-27 ($2/$10, was
   // K3 at $3/$15), matching router-core's Kimi slot and the shared catalog.
   // `k3` keeps naming K3.
