@@ -58,6 +58,8 @@ const MODEL_MAX_OUTPUT: Record<string, number> = {
   // GPT-6.2 Sol / GPT-6 Luna: catalog max_output, 2026-11-27 (not probed).
   'openai/gpt-6.2-sol': 128_000,
   'openai/gpt-6-luna': 128_000,
+  // GPT-6.3 Astra: catalog max_output, 2026-12-11 (not probed).
+  'openai/gpt-6.3-astra': 128_000,
   'openai/gpt-5.6-sol': 128_000,
   'openai/gpt-5.6-terra': 128_000,
   'openai/gpt-5.6-luna': 128_000,

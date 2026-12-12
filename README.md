@@ -532,8 +532,8 @@ Add verticals without touching the loop, install skills, and discover external t
 `/model` takes a shortcut or any full gateway id (e.g. `/model gpt-6.2-sol` or
 `/model anthropic/claude-opus-5.5`).
 
-- **Latest:** `opus` and `claude` follow Opus 5.5, `sonnet` Sonnet 5.5, `gpt` GPT-6.2 Sol, `grok` Grok 4.7, `gemini` Gemini 3.1 Pro, `flash` Gemini 3.8 Flash, `argon` Gemini 4 Argon, `glm` GLM-5.3, `deepseek` DeepSeek V4.1 Flash, `kimi` Kimi K3.1 Pro, `mistral` Mistral Large 4. `fable` stays on Fable 5 (Fable 5.2 is served on Base only).
-- **Pinned versions:** `opus-5.5`, `sonnet-5.5`, `fable-5.1`, `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-astra`, `gpt-6-luna`, `gpt-5.1`, `grok-4.7`, `grok-4.6`.
+- **Latest:** `opus` and `claude` follow Opus 5.5, `sonnet` Sonnet 5.5, `gpt` GPT-6.2 Sol, `astra` GPT-6.3 Astra, `grok` Grok 4.7, `gemini` Gemini 3.1 Pro, `flash` Gemini 3.8 Flash, `argon` Gemini 4 Argon, `glm` GLM-5.3, `deepseek` DeepSeek V4.1 Flash, `kimi` Kimi K3.1 Pro, `mistral` Mistral Large 4. `fable` stays on Fable 5 (Fable 5.2 is served on Base only).
+- **Pinned versions:** `opus-5.5`, `sonnet-5.5`, `fable-5.1`, `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-astra`, `gpt-6-luna`, `gpt-5.1`, `grok-4.7`, `grok-4.6`.
 - **Retired models** resolve to what the gateway serves in their place: `o3` / `o4-mini` / `o1` to GPT-5.4 Mini, `mini` to GPT-5.6 Luna, `gemini-2.5-flash` to Gemini 3.5 Flash-Lite and `gemini-2.5` to Gemini 3.8 Flash.
 
 `franklin models` lists every model with its price.

@@ -13493,6 +13493,41 @@ test('every model in router-core\'s chains has an offline price and a known visi
   }
 });
 
+test('2026-12-11: GPT-6.3 Astra is priced, sized, vision-listed and pinnable; `astra` follows it', async () => {
+  // router-core ccd2d00 swaps GPT-6.2 Astra for 6.3 Astra in the verified tool
+  // fallbacks, and the core only offers a verified fallback the host prices
+  // (options.modelPricing.has). The bundled catalog snapshot predates 6.3
+  // Astra, so without a static row Auto could never reach it offline, and its
+  // estimate would read $0. Read the price from source: MODEL_PRICING merges
+  // the catalog snapshot over the static table.
+  const { readFileSync } = await import('node:fs');
+  const pricingSrc = readFileSync(new URL('../src/pricing.ts', import.meta.url), 'utf8');
+  const id = 'openai/gpt-6.3-astra';
+  const m = pricingSrc.match(/'openai\/gpt-6\.3-astra':\s*\{\s*input:\s*([\d.]+),\s*output:\s*([\d.]+)/);
+  assert.ok(m, `${id} needs an offline fallback price`);
+  assert.deepEqual({ input: Number(m[1]), output: Number(m[2]) }, { input: 8, output: 40 });
+  const { MODEL_PRICING, hasHistoricalPrice } = await import('../dist/pricing.js');
+  assert.equal(hasHistoricalPrice(id), true);
+  assert.ok(MODEL_PRICING[id], `${id} must be priced`);
+  const { getContextWindow } = await import('../dist/agent/tokens.js');
+  const { getMaxOutputTokens } = await import('../dist/agent/optimize.js');
+  // The GPT-6 family keeps the 128K baseline (1.05M advertised).
+  assert.equal(getContextWindow(id), 128_000);
+  assert.equal(getMaxOutputTokens(id), 128_000);
+  const { isVisionModel, pickVisionSibling } = await import('../dist/router/vision.js');
+  assert.equal(isVisionModel(id), true);
+  assert.notEqual(pickVisionSibling('openai/gpt-5-nano'), id, 'the $8/$40 row must not become the OpenAI vision sibling');
+  const { DEFAULT_MODEL_CAPABILITIES } = await import('@blockrun/router-core');
+  assert.equal(DEFAULT_MODEL_CAPABILITIES[id]?.supportsVision, true, 'router-core agrees it takes images');
+  assert.equal(DEFAULT_MODEL_CAPABILITIES[id]?.supportsTools, true, 'router-core verified its tool calls');
+  const { resolveModel } = await import('../dist/ui/model-picker.js');
+  assert.equal(resolveModel('gpt-6.3-astra'), id);
+  assert.equal(resolveModel('astra'), id, 'the bare alias follows the newest Astra');
+  assert.equal(resolveModel('gpt-6.2-astra'), 'openai/gpt-6.2-astra', 'the explicit 6.2 pin is kept');
+  assert.equal(resolveModel('gpt-6-astra'), 'openai/gpt-6-astra');
+  assert.equal(resolveModel('gpt'), 'openai/gpt-6.2-sol', '`gpt` stays on Sol, a quarter of the price');
+});
+
 test('2026-10-20: deepseek-v4.1-flash is priced and pinnable; the dead nvidia DeepSeek SKUs are not free', async () => {
   const { resolveModel } = await import('../dist/ui/model-picker.js');
   const { MODEL_PRICING } = await import('../dist/pricing.js');

@@ -42,7 +42,7 @@
   "dependencies": {
     "@blockrun/llm": "^3.26.5",
     "@blockrun/model-catalog": "https://codeload.github.com/BlockRunAI/model-catalog/tar.gz/8405f825cbb30c7286e4f14aa9af490cb2518649",
-    "@blockrun/router-core": "https://codeload.github.com/BlockRunAI/router-core/tar.gz/cc1b5611f436f86bf828b0f843aa201a00c914c1",
+    "@blockrun/router-core": "https://codeload.github.com/BlockRunAI/router-core/tar.gz/ccd2d00181895dc634cb8fcf0a53c9c692b473df",
     "@fontsource/poppins": "^5.2.7",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@noble/curves": "^1.9.7",

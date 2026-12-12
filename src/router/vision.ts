@@ -77,6 +77,9 @@ const VISION_MODELS = new Set<string>([
   // GPT-6.2 Sol (vision + tools, probed 2026-11-27) — gpt-5.5 / gpt-5.4's
   // successor in the generation refresh.
   'openai/gpt-6.2-sol',
+  // GPT-6.3 Astra (vision in the catalog and router-core, 2026-12-11). After
+  // the cheaper OpenAI rows, so pickVisionSibling's OpenAI pick is unchanged.
+  'openai/gpt-6.3-astra',
   'google/gemini-3.8-flash',
   'deepseek/deepseek-v4-flash-vision-exp',
   'qwen/qwen3.8-flash',
