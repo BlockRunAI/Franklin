@@ -1,5 +1,23 @@
 # Changelog
 
+## Franklin Agent 3.49.46 — model catalog 2026.12.12.1; DeepSeek and GPT-5.6 Sol prices
+
+Bump @blockrun/model-catalog to e33b15a, catalog `2026.12.12.1` (root and
+Desktop pins; was 8405f82).
+
+- **The bundled catalog catches up with the gateways.** GPT-6.3 Astra and
+  Claude Haiku 5.5 lead the recommended group; Kimi K3.1 Pro Fast, Step 5
+  Preview and Inkling 2 Small are new rows; MiMo V2.5 and V2.5 Pro are
+  recorded as retired to DeepSeek V4.1 Flash, and Muse Glimmer 30B to
+  Nemotron 3 Super 120B. `gpt` still stays on GPT-6.2 Sol.
+- **DeepSeek V4.1 Flash, `deepseek-chat` and `deepseek-reasoner` are priced
+  at $0.093/$0.186** (was $0.14/$0.28), the gateways' promotional price since
+  2026-12-07. The retired MiMo ids, which the gateways serve as V4.1 Flash,
+  follow it.
+- **GPT-5.6 Sol and Sol Pro are priced at $5/$30** (was $4/$20): the gateways
+  went back to OpenAI's list on 2026-12-08, so offline estimates for them no
+  longer read low.
+
 ## Franklin Agent 3.49.45 — GPT-6.3 Astra; router-core ccd2d00
 
 OpenAI's GPT-6.3 Astra is live on every BlockRun gateway. Bump

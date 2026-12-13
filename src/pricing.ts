@@ -124,12 +124,12 @@ const LEGACY_PRICING: Record<string, TokenPricing> = {
   'openai/o4-mini': { input: 0.75, output: 4.5 }, // served as gpt-5.4-mini (was $1.10/$4.40)
   'openai/o1': { input: 0.75, output: 4.5 }, // served as gpt-5.4-mini (was $15/$60)
   'openai/gpt-5.5': { input: 5.0, output: 30.0 },
-  'openai/gpt-5.6-sol': { input: 4.0, output: 20.0 }, // GPT-5.6 flagship, 1M ctx — cut from $5/$30 on 2026-08-21
+  'openai/gpt-5.6-sol': { input: 5.0, output: 30.0 }, // GPT-5.6 flagship, 1M ctx — $4/$20 from 2026-08-21, back at OpenAI's $5/$30 list 2026-12-08 (gateway CAT-059)
   // GPT-5.6 Pro tiers + 5.5 Pro + chat-latest, added upstream 2026-08-03
   // (base #329) — priced from the live catalog 2026-08-12.
   'openai/gpt-5.6-luna-pro': { input: 0.2, output: 1.2 }, // = Luna list (live 2026-10-02)
   'openai/gpt-5.6-terra-pro': { input: 2.0, output: 12.0 }, // = Terra list (live 2026-10-02)
-  'openai/gpt-5.6-sol-pro': { input: 4.0, output: 20.0 }, // cut from $5/$30 on 2026-08-21
+  'openai/gpt-5.6-sol-pro': { input: 5.0, output: 30.0 }, // $4/$20 from 2026-08-21, back at $5/$30 2026-12-08 (gateway CAT-059)
   'openai/gpt-5.5-pro': { input: 30.0, output: 180.0 },
   'openai/chat-latest': { input: 5.0, output: 30.0 },
   'openai/gpt-5.2-pro': { input: 21.0, output: 168.0 },
@@ -160,11 +160,12 @@ const LEGACY_PRICING: Record<string, TokenPricing> = {
   'xai/grok-4.5': { input: 2.0, output: 6.0 },        // 500K ctx (note: less than 4.3's 1M)
   'xai/grok-build-0.1': { input: 1.0, output: 2.0 },  // agentic coding, OpenRouter resale
   // DeepSeek (gateway re-aliased these to V4 Flash on 2026-05-03; price cut
-  // again upstream 2026-08-07 to $0.14/$0.28 — mirrored here 2026-08-12).
-  'deepseek/deepseek-chat': { input: 0.14, output: 0.28 },
-  'deepseek/deepseek-reasoner': { input: 0.14, output: 0.28 },
+  // again upstream 2026-08-07 to $0.14/$0.28, and to the V4.1 Flash
+  // promotional $0.093/$0.186 on 2026-12-07, gateway CAT-116).
+  'deepseek/deepseek-chat': { input: 0.093, output: 0.186 },
+  'deepseek/deepseek-reasoner': { input: 0.093, output: 0.186 },
   // V4.1 Flash — live on Base 2026-10-20; the same model and price as deepseek-chat.
-  'deepseek/deepseek-v4.1-flash': { input: 0.14, output: 0.28 },
+  'deepseek/deepseek-v4.1-flash': { input: 0.093, output: 0.186 },
   // V4 Pro (1.6T MoE / 49B active, 1M ctx, 65K out). Live list 2026-10-02;
   // the old $0.435/$0.87 promo figure no longer matches the gateway.
   'deepseek/deepseek-v4-pro': { input: 1.32, output: 3.96 },
@@ -183,8 +184,8 @@ const LEGACY_PRICING: Record<string, TokenPricing> = {
   // New providers added upstream 2026-08 — priced from the live catalog.
   'tencent/hy3': { input: 0.132, output: 0.528 }, // retired 2026-09-24 (gateway redirects to qwen3.7-flash) — kept for session-cost records
   'tencent/hy4-preview': { input: 0.834, output: 2.501 }, // live 2026-10-20 — Tencent's current model
-  'xiaomi/mimo-v2.5-pro': { input: 0.14, output: 0.28 }, // retired 2026-12-11 — served as deepseek-v4.1-flash (was $0.435/$0.87)
-  'xiaomi/mimo-v2.5': { input: 0.14, output: 0.28 }, // retired 2026-12-11 — served as deepseek-v4.1-flash (same price)
+  'xiaomi/mimo-v2.5-pro': { input: 0.093, output: 0.186 }, // retired 2026-12-11 — served as deepseek-v4.1-flash (was $0.435/$0.87)
+  'xiaomi/mimo-v2.5': { input: 0.093, output: 0.186 }, // retired 2026-12-11 — served as deepseek-v4.1-flash (same price)
   // Mistral + Poolside paid tiers — live 2026-10-20.
   'mistral/mistral-large-4': { input: 1.36, output: 4.18 },
   'poolside/laguna-s-2.1': { input: 0.09, output: 0.18 }, // paid sibling of the free laguna-xs-2.1

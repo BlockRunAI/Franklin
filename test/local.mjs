@@ -12758,9 +12758,10 @@ test('2026-10 gateway models: explicit shortcuts, prices, context windows, visio
   assert.equal(resolveModel('fable'), 'anthropic/claude-fable-5');
   assert.equal(resolveModel('gpt'), 'openai/gpt-6.2-sol');
   assert.equal(resolveModel('grok'), 'xai/grok-4.7');
-  // GPT-5.6 Sol / Sol Pro were cut to $4/$20 on 2026-08-21.
-  assert.equal(MODEL_PRICING['openai/gpt-5.6-sol'].input, 4);
-  assert.equal(MODEL_PRICING['openai/gpt-5.6-sol-pro'].output, 20);
+  // GPT-5.6 Sol / Sol Pro were cut to $4/$20 on 2026-08-21 and list at
+  // $5/$30 on live GET /api/v1/models, 2026-12-12 (model-catalog 2026.12.12.1).
+  assert.equal(MODEL_PRICING['openai/gpt-5.6-sol'].input, 5);
+  assert.equal(MODEL_PRICING['openai/gpt-5.6-sol-pro'].output, 30);
 });
 
 // ── P0 money safety (2026-10) ──────────────────────────────────────────────
@@ -13531,7 +13532,9 @@ test('2026-12-11: GPT-6.3 Astra is priced, sized, vision-listed and pinnable; `a
 test('2026-10-20: deepseek-v4.1-flash is priced and pinnable; the dead nvidia DeepSeek SKUs are not free', async () => {
   const { resolveModel } = await import('../dist/ui/model-picker.js');
   const { MODEL_PRICING } = await import('../dist/pricing.js');
-  assert.deepEqual(MODEL_PRICING['deepseek/deepseek-v4.1-flash'], { input: 0.14, output: 0.28 });
+  // $0.14/$0.28 at launch; $0.093/$0.186 on live GET /api/v1/models, 2026-12-12
+  // (model-catalog 2026.12.12.1).
+  assert.deepEqual(MODEL_PRICING['deepseek/deepseek-v4.1-flash'], { input: 0.093, output: 0.186 });
   assert.equal(resolveModel('deepseek-v4.1-flash'), 'deepseek/deepseek-v4.1-flash');
   assert.equal(resolveModel('v4.1-flash'), 'deepseek/deepseek-v4.1-flash');
   // Both chains list it (sol.blockrun.ai since 2026-10-20), so the bare alias
