@@ -77,7 +77,7 @@
   "dependencies": {
     "@blockrun/llm": "^3.26.5",
     "@blockrun/model-catalog": "https://codeload.github.com/BlockRunAI/model-catalog/tar.gz/e33b15ad4c97ce94ee05dd96016a0c8c5f0a5860",
-    "@blockrun/router-core": "https://codeload.github.com/BlockRunAI/router-core/tar.gz/ccd2d00181895dc634cb8fcf0a53c9c692b473df",
+    "@blockrun/router-core": "https://codeload.github.com/BlockRunAI/router-core/tar.gz/75b5563ca8f156a87a95d51140797506e13e1fd6",
     "@colbymchenry/codegraph": "^1.5.0",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@polymarket/builder-relayer-client": "^0.0.10",
