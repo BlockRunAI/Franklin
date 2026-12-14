@@ -1,5 +1,14 @@
 # Changelog
 
+## Franklin Agent 3.49.47 — router-core 75b5563 (GPT-6.3 Astra tools from a probe row)
+
+Bump @blockrun/router-core to 75b5563 (root and Desktop pins; was ccd2d00).
+
+- **GPT-6.3 Astra's tool support is measured, not assumed.** router-core now
+  takes it from a gateway probe row (2026-12-13) instead of a hand override,
+  and gives the model its first latency and reliability profile. The routing
+  decisions are byte-identical: no Auto primary or fallback changes (#298).
+
 ## Franklin Agent 3.49.46 — model catalog 2026.12.12.1; DeepSeek and GPT-5.6 Sol prices
 
 Bump @blockrun/model-catalog to e33b15a, catalog `2026.12.12.1` (root and
