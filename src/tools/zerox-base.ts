@@ -29,7 +29,6 @@ import {
   concat,
   numberToHex,
   size,
-  parseUnits,
   formatUnits,
   maxUint256,
   erc20Abi,
@@ -47,6 +46,7 @@ import { loadChain, VERSION} from '../config.js';
 import { appendSwap } from '../stats/swap-log.js';
 import type { CapabilityHandler, ExecutionScope } from '../agent/types.js';
 import { liveSwapCap, getLiveSwapCount, recordLiveSwap, largeSwapThresholdUsd } from './live-swap-cap.js';
+import { toAtomicUnits } from './atomic-units.js';
 
 // ─── BlockRun affiliate identity on Base ─────────────────────────────────
 // Reuses the existing BlockRun ops wallet that already receives x402
@@ -334,7 +334,15 @@ async function executeBase0xQuote(
   const sellTokenAddr = resolveTokenAddress(input.sell_token);
   const buyTokenAddr = resolveTokenAddress(input.buy_token);
   const sellDec = decimalsFor(sellTokenAddr);
-  const sellAmount = parseUnits(input.sell_amount.toString(), sellDec).toString();
+  let sellAmount: string;
+  try {
+    sellAmount = toAtomicUnits(input.sell_amount, sellDec);
+  } catch (err) {
+    return {
+      output: `Invalid 0x sell_amount: ${err instanceof Error ? err.message : String(err)}`,
+      isError: true,
+    };
+  }
 
   const params = buildSwapParams({
     sellTokenAddr,
@@ -388,7 +396,15 @@ async function executeBase0xSwapUnsafeReference(
   const sellTokenAddr = resolveTokenAddress(input.sell_token);
   const buyTokenAddr = resolveTokenAddress(input.buy_token);
   const sellDec = decimalsFor(sellTokenAddr);
-  const sellAmount = parseUnits(input.sell_amount.toString(), sellDec).toString();
+  let sellAmount: string;
+  try {
+    sellAmount = toAtomicUnits(input.sell_amount, sellDec);
+  } catch (err) {
+    return {
+      output: `Invalid 0x sell_amount: ${err instanceof Error ? err.message : String(err)}`,
+      isError: true,
+    };
+  }
 
   const params = buildSwapParams({
     sellTokenAddr,

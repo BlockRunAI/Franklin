@@ -11930,6 +11930,40 @@ test('toAtomicUnits floors excess precision and rejects only true dust', async (
   assert.throws(() => toAtomicUnits(Number.NaN, 6), /positive finite/);
 });
 
+// Base0xQuote must read sell_amount the way Jupiter does. It used
+// parseUnits(sell_amount.toString()), so a small or large amount whose
+// String() is exponential ("5e-7", "1e+21") threw "not a valid decimal number",
+// and excess precision was rounded UP (1.9999999 USDC quoted as 2 USDC).
+test('Base0xQuote converts sell_amount with toAtomicUnits (exponential form, floor, dust)', async () => {
+  const { base0xQuoteCapability } = await import('../dist/tools/zerox-base.js');
+  const original = globalThis.fetch;
+  const sellAmounts = [];
+  globalThis.fetch = async (url) => {
+    sellAmounts.push(new URL(String(url)).searchParams.get('sellAmount'));
+    return new Response(JSON.stringify({ liquidityAvailable: false }), { status: 200 });
+  };
+  const scope = { workingDir: process.cwd(), abortSignal: new AbortController().signal };
+  const quote = (sell_token, sell_amount) =>
+    base0xQuoteCapability.execute({ sell_token, buy_token: 'USDC', sell_amount }, scope);
+  try {
+    await quote('WETH', 0.0000005);
+    assert.deepEqual(sellAmounts, ['500000000000'], '5e-7 WETH = 5e11 wei, no parse error');
+    sellAmounts.length = 0;
+    await quote('USDT', 1e21);
+    assert.deepEqual(sellAmounts, ['1' + '0'.repeat(27)], '1e21 USDT (6 dec), no parse error');
+    sellAmounts.length = 0;
+    await quote('USDT', 1.9999999);
+    assert.deepEqual(sellAmounts, ['1999999'], 'excess precision floors like Jupiter, never rounds up');
+    sellAmounts.length = 0;
+    const dust = await quote('USDT', 0.0000001);
+    assert.equal(dust.isError, true);
+    assert.match(dust.output, /too small to swap/);
+    assert.deepEqual(sellAmounts, [], 'dust is refused before any gateway call');
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test('CallLog: append + read round-trip preserves all fields', async () => {
   const { CallLog } = await import('../dist/phone/call-log.js');
   const tmpFile = join(mkdtempSync(join(tmpdir(), 'franklin-calls-')), 'calls.jsonl');
