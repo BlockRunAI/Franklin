@@ -1309,8 +1309,20 @@ export class ModelClient {
           break;
         }
         case 'error': {
-          const errMsg = (chunk.payload['message'] as string) || 'API error';
-          const status = chunk.payload['status'] as number | undefined;
+          const nested = chunk.payload['error'];
+          const nestedObj = nested && typeof nested === 'object' ? (nested as Record<string, unknown>) : undefined;
+          const errType = (typeof nestedObj?.['type'] === 'string' && nestedObj['type'])
+            || (typeof chunk.payload['error_type'] === 'string' && chunk.payload['error_type'])
+            || undefined;
+          const rawMsg = (typeof nestedObj?.['message'] === 'string' && nestedObj['message'])
+            || (typeof chunk.payload['message'] === 'string' && chunk.payload['message'])
+            || (typeof nested === 'string' && nested)
+            || undefined;
+          const errMsg = rawMsg
+            ? (errType && !rawMsg.toLowerCase().includes(errType.toLowerCase()) ? `${errType}: ${rawMsg}` : rawMsg)
+            : (errType || 'API error');
+          const status = (typeof chunk.payload['status'] === 'number' ? chunk.payload['status'] : undefined)
+            ?? (typeof nestedObj?.['status'] === 'number' ? nestedObj['status'] : undefined);
           // Prefix with HTTP status so classifyAgentError() can match on it
           // (the inner JSON .message field often strips the status code, e.g.
           // "Service temporarily unavailable" doesn't contain "503").
@@ -1609,9 +1621,10 @@ export class ModelClient {
 
   private mapEventType(
     event: string,
-    _payload: Record<string, unknown>
+    payload: Record<string, unknown>
   ): StreamChunk['kind'] | null {
-    switch (event) {
+    const eventType = event || (typeof payload['type'] === 'string' ? payload['type'] : '');
+    switch (eventType) {
       case 'message_start': return 'message_start';
       case 'message_delta': return 'message_delta';
       case 'message_stop': return 'message_stop';
