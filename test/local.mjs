@@ -3495,6 +3495,47 @@ test('complete: unsigned native thinking is streamed but not saved for replay', 
   assert.equal(res.content.filter((p) => p.type === 'text').map((p) => p.text).join(''), 'done');
 });
 
+test('complete: message_delta usage.input_tokens updates cumulative inputTokens without clobbering on zero', async () => {
+  const { ModelClient } = await import('../dist/agent/llm.js');
+  const client = new ModelClient({ apiUrl: 'http://test.invalid', chain: 'base' });
+
+  // Case 1: message_start has 0, message_delta carries the real input_tokens
+  client.streamCompletion = async function* () {
+    yield { kind: 'message_start', payload: { message: { usage: { input_tokens: 0, output_tokens: 0 } } } };
+    yield { kind: 'content_block_start', payload: { content_block: { type: 'text' } } };
+    yield { kind: 'content_block_delta', payload: { delta: { type: 'text_delta', text: 'ok' } } };
+    yield { kind: 'content_block_stop', payload: {} };
+    yield { kind: 'message_delta', payload: { delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 120, output_tokens: 15 } } };
+  };
+  let res = await client.complete({ model: 'anthropic/claude-sonnet-4.6', messages: [] });
+  assert.equal(res.usage.inputTokens, 120);
+  assert.equal(res.usage.outputTokens, 15);
+
+  // Case 2: message_delta updates input_tokens with cumulative count
+  client.streamCompletion = async function* () {
+    yield { kind: 'message_start', payload: { message: { usage: { input_tokens: 100, output_tokens: 0 } } } };
+    yield { kind: 'content_block_start', payload: { content_block: { type: 'text' } } };
+    yield { kind: 'content_block_delta', payload: { delta: { type: 'text_delta', text: 'ok' } } };
+    yield { kind: 'content_block_stop', payload: {} };
+    yield { kind: 'message_delta', payload: { delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 250, output_tokens: 20 } } };
+  };
+  res = await client.complete({ model: 'anthropic/claude-sonnet-4.6', messages: [] });
+  assert.equal(res.usage.inputTokens, 250);
+  assert.equal(res.usage.outputTokens, 20);
+
+  // Case 3: message_delta with input_tokens: 0 does not clobber message_start
+  client.streamCompletion = async function* () {
+    yield { kind: 'message_start', payload: { message: { usage: { input_tokens: 100, output_tokens: 0 } } } };
+    yield { kind: 'content_block_start', payload: { content_block: { type: 'text' } } };
+    yield { kind: 'content_block_delta', payload: { delta: { type: 'text_delta', text: 'ok' } } };
+    yield { kind: 'content_block_stop', payload: {} };
+    yield { kind: 'message_delta', payload: { delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 0, output_tokens: 20 } } };
+  };
+  res = await client.complete({ model: 'anthropic/claude-sonnet-4.6', messages: [] });
+  assert.equal(res.usage.inputTokens, 100);
+  assert.equal(res.usage.outputTokens, 20);
+});
+
 // ─── payment_rejected category: signed payment verified-and-rejected ──
 //
 // Verified 2026-05-04 in a screenshot: ExaSearch failed with
