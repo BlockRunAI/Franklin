@@ -1267,6 +1267,9 @@ export class ModelClient {
         case 'message_delta': {
           const msgUsage = chunk.payload['usage'] as Record<string, number> | undefined;
           if (msgUsage) {
+            if (typeof msgUsage['input_tokens'] === 'number' && msgUsage['input_tokens'] > 0) {
+              usage.inputTokens = msgUsage['input_tokens'];
+            }
             usage.outputTokens = msgUsage['output_tokens'] ?? usage.outputTokens;
             // Cache and tool-call breakdowns can arrive in message_delta
             // too; merge whatever's present without clobbering values set
