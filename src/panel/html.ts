@@ -2491,7 +2491,7 @@ setInterval(() => api('wallet').then(w => {
 
   document.getElementById('agents-dispatch-btn').addEventListener('click', dispatchAgent);
   document.getElementById('agents-dispatch-prompt').addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') dispatchAgent();
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) dispatchAgent();
   });
   document.getElementById('agents-reply-btn').addEventListener('click', function() {
     var input = document.getElementById('agents-reply-input');
@@ -2502,7 +2502,7 @@ setInterval(() => api('wallet').then(w => {
     wsCall('agents.reply', { sessionId: selected, text: text }).then(function() { setTimeout(loadAgents, 300); });
   });
   document.getElementById('agents-reply-input').addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') document.getElementById('agents-reply-btn').click();
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) document.getElementById('agents-reply-btn').click();
   });
   document.getElementById('agents-cancel-btn').addEventListener('click', function() {
     if (selected) wsCall('agents.cancel', { sessionId: selected }).then(function() { setTimeout(loadAgents, 300); });
