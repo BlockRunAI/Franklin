@@ -131,3 +131,39 @@ test('Glob still limits returned matches and reports cancellation before scannin
   assert.equal(cancelled.isError, true);
   assert.match(cancelled.output, /cancel/i);
 });
+
+test('Glob matches wildcard directory segments (* and ?)', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'franklin-glob-dir-wildcards-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const rel of [
+    'src/tools/index.ts',
+    'src/agent/index.ts',
+    'src/tools/nested/index.ts',
+    'src/v1/app.ts',
+    'src/v2/app.ts',
+    'src/v10/app.ts',
+    'pkg/index.ts',
+  ]) {
+    const full = path.join(root, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, 'fixture');
+  }
+
+  const midWildcard = await globCapability.execute({ pattern: 'src/*/index.ts' }, scope(root));
+  assert.deepEqual(
+    midWildcard.output.replace(/\\/g, '/').split('\n').sort(),
+    ['src/agent/index.ts', 'src/tools/index.ts'],
+  );
+
+  const leadingWildcard = await globCapability.execute({ pattern: '*/index.ts' }, scope(root));
+  assert.deepEqual(
+    leadingWildcard.output.replace(/\\/g, '/').split('\n').sort(),
+    ['pkg/index.ts'],
+  );
+
+  const singleCharWildcard = await globCapability.execute({ pattern: 'src/v?/app.ts' }, scope(root));
+  assert.deepEqual(
+    singleCharWildcard.output.replace(/\\/g, '/').split('\n').sort(),
+    ['src/v1/app.ts', 'src/v2/app.ts'],
+  );
+});
