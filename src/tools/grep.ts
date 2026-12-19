@@ -178,8 +178,8 @@ function runRipgrep(
 
     let output = relativized.join('\n');
 
-    if (lines.length > limited.length) {
-      output += `\n\n... (${lines.length - limited.length} more results, use head_limit to see more)`;
+    if (sliced.length > limited.length) {
+      output += `\n\n... (${sliced.length - limited.length} more results, use head_limit to see more)`;
     }
 
     // Cap total output to prevent context bloat
@@ -247,7 +247,9 @@ function runNativeGrep(
     });
 
     const lines = dropSecretLines(result.split('\n').filter(Boolean), searchPath);
-    const limited = limit > 0 ? lines.slice(0, limit) : lines;
+    const offset = opts.offset ?? 0;
+    const sliced = offset > 0 ? lines.slice(offset) : lines;
+    const limited = limit > 0 ? sliced.slice(0, limit) : sliced;
 
     const relativized = limited.map(line => {
       const colonIdx = line.indexOf(':');
@@ -259,8 +261,8 @@ function runNativeGrep(
 
     let output = relativized.join('\n');
 
-    if (lines.length > limited.length) {
-      output += `\n\n... (${lines.length - limited.length} more results)`;
+    if (sliced.length > limited.length) {
+      output += `\n\n... (${sliced.length - limited.length} more results)`;
     }
 
     if (output.length > MAX_GREP_OUTPUT_CHARS) {
