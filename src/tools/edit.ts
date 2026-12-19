@@ -87,7 +87,7 @@ async function execute(input: Record<string, unknown>, ctx: ExecutionScope): Pro
     if (!content.includes(oldStr)) {
       const normalized = normalizeQuotes(oldStr);
       const contentNormalized = normalizeQuotes(content);
-      if (normalized !== oldStr && contentNormalized.includes(normalized)) {
+      if ((normalized !== oldStr || contentNormalized !== content) && contentNormalized.includes(normalized)) {
         // Find the original text in content that corresponds to the normalized match.
         // IMPORTANT: We can't use normalized.length to slice the original content because
         // smart quotes are multi-byte in UTF-8 (3 bytes) while straight quotes are 1 byte.
