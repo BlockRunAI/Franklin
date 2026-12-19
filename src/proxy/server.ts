@@ -869,7 +869,10 @@ export function createProxy(options: ProxyOptions): http.Server {
                     // (free models / cached) so stats stay non-null there.
                     const cost = paidUsd > 0
                       ? paidUsd
-                      : estimateCost(finalModel, inputTokens, outputTokens);
+                      : estimateCost(finalModel, inputTokens, outputTokens, 1, {
+                        cacheCreationInputTokens,
+                        cacheReadInputTokens,
+                      });
                     const costSource = paidUsd > 0 ? 'charged' : 'estimated';
 
                     recordUsage(

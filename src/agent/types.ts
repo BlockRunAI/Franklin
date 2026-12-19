@@ -182,6 +182,15 @@ export interface StreamUsageInfo {
   kind: 'usage';
   inputTokens: number;
   outputTokens: number;
+  /** Prompt-cache counts reported beside the uncached inputTokens. */
+  cacheReadInputTokens?: number;
+  cacheCreationInputTokens?: number;
+  /**
+   * What the loop counted for this call: the x402 charge when one was
+   * observed, else the estimate --max-spend adds up. Absent from older
+   * emitters; consumers then estimate from the token counts.
+   */
+  costUsd?: number;
   model: string;
   calls: number;
   // Routing transparency — populated when using a routing profile

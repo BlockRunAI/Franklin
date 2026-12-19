@@ -133,7 +133,7 @@ export async function runDream(opts: {
       opts.signal ?? new AbortController().signal
     );
     try {
-      recordUsage(opts.model, usage.inputTokens, usage.outputTokens, estimateCost(opts.model, usage.inputTokens, usage.outputTokens), 0);
+      recordUsage(opts.model, usage.inputTokens, usage.outputTokens, estimateCost(opts.model, usage.inputTokens, usage.outputTokens, 1, usage), 0);
     } catch { /* best-effort */ }
 
     const newMemory = content

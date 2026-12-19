@@ -2314,19 +2314,39 @@ async function runInteractiveSession(
         break;
       }
 
+      // Prompt-cache counts come beside the uncached input_tokens, never
+      // inside it (Anthropic semantics, which the gateway also uses when it
+      // converts other models' streams to /v1/messages).
+      const cacheReadTokens = usage.cacheReadInputTokens ?? 0;
+      const cacheWriteTokens = usage.cacheCreationInputTokens ?? 0;
+      const reportedPrompt = usage.inputTokens + cacheReadTokens + cacheWriteTokens;
       // When API doesn't return input tokens (some models return 0), estimate from history
-      const inputTokens = usage.inputTokens > 0
+      const inputTokens = reportedPrompt > 0
         ? usage.inputTokens
         : estimateHistoryTokens(history);
 
-      // Anchor token tracking to actual API counts
-      updateActualTokens(inputTokens, usage.outputTokens, history.length);
+      // Anchor token tracking to actual API counts. The context the model
+      // read is the whole prompt, cache reads and writes included: anchoring
+      // on the uncached remainder alone understated a cached session's
+      // context use by however much of it was cached.
+      updateActualTokens(reportedPrompt > 0 ? reportedPrompt : inputTokens, usage.outputTokens, history.length);
+
+      // Real x402 charge when one was observed, otherwise the estimate (the
+      // "Record usage" comment below has why). Computed before the usage
+      // event so the UI shows the same figure --max-spend counts.
+      const paidUsd = client.getLastPaidUsd();
+      const callCost = paidUsd > 0
+        ? paidUsd
+        : estimateCost(resolvedModel, inputTokens, usage.outputTokens, 1, usage);
 
       const { contextUsagePct } = getAnchoredTokenCount(history);
       onEvent({
         kind: 'usage',
         inputTokens,
         outputTokens: usage.outputTokens,
+        cacheReadInputTokens: usage.cacheReadInputTokens,
+        cacheCreationInputTokens: usage.cacheCreationInputTokens,
+        costUsd: callCost,
         model: resolvedModel,
         calls: 1,
         tier: routingTier,
@@ -2356,10 +2376,6 @@ async function runInteractiveSession(
       // per-model fallbackCount stay in sync with the audit log a few
       // lines below — same `turnFailedModels.size > 0` predicate, same
       // turn.
-      const paidUsd = client.getLastPaidUsd();
-      const callCost = paidUsd > 0
-        ? paidUsd
-        : estimateCost(resolvedModel, inputTokens, usage.outputTokens, 1);
       const llmLatencyMs = Date.now() - llmCallStartedAt;
       recordUsage(
         resolvedModel, inputTokens, usage.outputTokens, callCost, llmLatencyMs,
@@ -2437,7 +2453,7 @@ async function runInteractiveSession(
       sessionCostUsd += callCost;
       turnCostUsd += callCost;
       // Same basis as callCost: Opus's list rates plus its platform fee.
-      const opusCost = tokenCostUsd(OPUS_PRICING, inputTokens, usage.outputTokens);
+      const opusCost = tokenCostUsd(OPUS_PRICING, inputTokens, usage.outputTokens, usage);
       sessionSavedVsOpus += Math.max(0, opusCost - callCost);
 
       // ── Max-spend guard ──
