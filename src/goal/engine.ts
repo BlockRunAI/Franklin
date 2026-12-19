@@ -15,7 +15,7 @@ import type {
   UserContentPart,
 } from '../agent/types.js';
 import { recordUsage } from '../stats/tracker.js';
-import { estimateCost } from '../pricing.js';
+import { estimateCost, type CacheTokenCounts } from '../pricing.js';
 import {
   plannerPrompt,
   strategistPrompt,
@@ -45,9 +45,9 @@ export interface GoalEngineContext {
   onProgress?: (text: string) => void;
 }
 
-function record(model: string, usage: { inputTokens: number; outputTokens: number }): void {
+function record(model: string, usage: { inputTokens: number; outputTokens: number } & CacheTokenCounts): void {
   try {
-    recordUsage(model, usage.inputTokens, usage.outputTokens, estimateCost(model, usage.inputTokens, usage.outputTokens), 0);
+    recordUsage(model, usage.inputTokens, usage.outputTokens, estimateCost(model, usage.inputTokens, usage.outputTokens, 1, usage), 0);
   } catch { /* stats are best-effort */ }
 }
 

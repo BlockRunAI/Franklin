@@ -127,7 +127,7 @@ export async function generateReply(opts: GenerateReplyOptions): Promise<Generat
     .join('')
     .trim();
 
-  const cost = estimateCost(opts.model, result.usage.inputTokens, result.usage.outputTokens, 1);
+  const cost = estimateCost(opts.model, result.usage.inputTokens, result.usage.outputTokens, 1, result.usage);
 
   // SKIP detection — model may say "SKIP", "SKIP." or short/empty
   if (!text || text.toUpperCase().startsWith('SKIP') || text.length < 20) {

@@ -9,7 +9,27 @@ import { getModelCatalog, onModelCatalogChange } from './model-catalog.js';
  * adds on top of the per-token list rates of a paid chat row (PF-8); it is
  * only ever set from a live catalog row, never typed here.
  */
-export interface TokenPricing { input: number; output: number; perCall?: number; platformFeePercent?: number }
+export interface TokenPricing {
+  input: number;
+  output: number;
+  perCall?: number;
+  platformFeePercent?: number;
+  /**
+   * Per-1M rate for prompt-cache writes, from a live catalog row's
+   * `pricing.cache_write` (Claude rows publish 1.25x input). Never typed here.
+   */
+  cacheWrite?: number;
+}
+
+/**
+ * Prompt-cache token counts reported beside the uncached `inputTokens`
+ * (Anthropic semantics: neither is included in `inputTokens`). The field names
+ * match CompletionUsage and AuditEntry, so a usage object can be passed as is.
+ */
+export interface CacheTokenCounts {
+  cacheReadInputTokens?: number;
+  cacheCreationInputTokens?: number;
+}
 
 const LEGACY_PRICING: Record<string, TokenPricing> = {
   // Routing profiles (blended averages). Auto + Free are the only profiles
@@ -284,12 +304,46 @@ export function platformFeeFactor(pricing: Pick<TokenPricing, 'platformFeePercen
   return isFeePercent(fee) ? 1 + fee / 100 : 1;
 }
 
-/** Per-token chat cost in USD: list rates x tokens, times the platform fee factor. */
-export function tokenCostUsd(pricing: TokenPricing, inputTokens: number, outputTokens: number): number {
+function tokenCount(n: unknown): number {
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * Per-token chat cost in USD: list rates x tokens, times the platform fee factor.
+ *
+ * Cache tokens are priced conservatively, because this estimate is what the
+ * --max-spend cap counts whenever no x402 charge is observed (every call in
+ * API-key mode). The gateway discounts cache reads for only some models
+ * (DeepSeek and Claude, chat-quote.ts `uptoSettlesCacheReads`, last widened
+ * 2026-11-19) and bills them at the full input rate for the rest. So a cache
+ * read is priced at the input rate, never at a published `cache_read` rate,
+ * and a cache write at the higher of `cache_write` and input. The estimate can
+ * then overstate a cache-heavy Claude or DeepSeek call, but never count less
+ * than the gateway charges.
+ */
+export function tokenCostUsd(
+  pricing: TokenPricing,
+  inputTokens: number,
+  outputTokens: number,
+  cache?: CacheTokenCounts,
+): number {
+  const cacheRead = tokenCount(cache?.cacheReadInputTokens);
+  const cacheWrite = tokenCount(cache?.cacheCreationInputTokens);
+  const writeRate = Math.max(pricing.input, tokenCount(pricing.cacheWrite));
   return (
-    (inputTokens / 1_000_000) * pricing.input +
+    ((inputTokens + cacheRead) / 1_000_000) * pricing.input +
+    (cacheWrite / 1_000_000) * writeRate +
     (outputTokens / 1_000_000) * pricing.output
   ) * platformFeeFactor(pricing);
+}
+
+/** A catalog row's published cache-write rate, or undefined. */
+function cacheWriteRate(row: unknown): number | undefined {
+  if (!row || typeof row !== 'object') return undefined;
+  const pricing = (row as { pricing?: unknown }).pricing;
+  if (!pricing || typeof pricing !== 'object') return undefined;
+  const rate = (pricing as { cache_write?: unknown }).cache_write;
+  return typeof rate === 'number' && Number.isFinite(rate) && rate >= 0 ? rate : undefined;
 }
 
 /** Gateway prices override historical fallbacks without replacing map identities. */
@@ -301,16 +355,23 @@ function updatePrices(state: ReturnType<typeof getModelCatalog>): void {
   // The catalog's projected `pricing` keeps only input/output, so the fee is
   // carried over from the full row. Bundled-snapshot rows and the historical
   // table above carry no fee field and so price at 0 (see platformFeePercent).
+  // The cache-write rate is carried over the same way.
   for (const row of state.models) {
     const fee = platformFeePercent(row);
+    const cacheWrite = cacheWriteRate(row);
     const price = MODEL_PRICING[row.id];
-    if (fee > 0 && price && price.perCall === undefined) {
-      MODEL_PRICING[row.id] = { ...price, platformFeePercent: fee };
+    if (!price || price.perCall !== undefined) continue;
+    if (fee > 0 || cacheWrite !== undefined) {
+      MODEL_PRICING[row.id] = {
+        ...price,
+        ...(fee > 0 ? { platformFeePercent: fee } : {}),
+        ...(cacheWrite !== undefined ? { cacheWrite } : {}),
+      };
     }
   }
   const opus = MODEL_PRICING['anthropic/claude-opus-5'];
-  // Reset the fee first so a refresh without the field does not keep a stale one.
-  if (opus) Object.assign(OPUS_PRICING, { platformFeePercent: undefined }, opus);
+  // Reset the fee and cache rate first so a refresh without the field does not keep a stale one.
+  if (opus) Object.assign(OPUS_PRICING, { platformFeePercent: undefined, cacheWrite: undefined }, opus);
 }
 updatePrices(getModelCatalog());
 onModelCatalogChange(updatePrices);
@@ -322,12 +383,15 @@ onModelCatalogChange(updatePrices);
  * Per-token models include the row's platform fee (PF-8). The flat
  * per-transaction fee is not added here: callers use this only when no x402
  * charge was observed (see agent/loop.ts), and the real charge is preferred.
+ * `cache` adds the prompt-cache counts reported beside the uncached
+ * `inputTokens`, priced conservatively (see tokenCostUsd).
  */
 export function estimateCost(
   model: string,
   inputTokens: number,
   outputTokens: number,
-  calls = 1
+  calls = 1,
+  cache?: CacheTokenCounts,
 ): number {
   // Unknown models: assume free (0). Prevents false cost accumulation in the UI
   // for models not yet listed — better to under-estimate than scare users with
@@ -336,5 +400,5 @@ export function estimateCost(
   if (pricing.perCall) {
     return pricing.perCall * calls;
   }
-  return tokenCostUsd(pricing, inputTokens, outputTokens);
+  return tokenCostUsd(pricing, inputTokens, outputTokens, cache);
 }

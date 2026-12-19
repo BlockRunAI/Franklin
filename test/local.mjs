@@ -3536,6 +3536,118 @@ test('complete: message_delta usage.input_tokens updates cumulative inputTokens 
   assert.equal(res.usage.outputTokens, 20);
 });
 
+// ─── Cache tokens in the cost estimate (#303 follow-up) ─────────────────
+//
+// The gateway converts every non-Anthropic model to /v1/messages with
+// `input_tokens: 0` in message_start and the real counts in message_delta
+// (blockrun src/lib/anthropic-stream.ts). Once #303 read those counts, the
+// estimate that --max-spend adds up in API-key mode saw only the uncached
+// remainder, because estimateCost ignored cache tokens. It now prices them
+// conservatively: reads at the input rate, writes at max(cache_write, input).
+
+test('tokenCostUsd prices cache reads at the input rate and writes at max(cache_write, input)', async () => {
+  const { tokenCostUsd, estimateCost } = await import('../dist/pricing.js');
+  const claudeLike = { input: 3, output: 15, cacheWrite: 3.75 };
+  const cache = { cacheReadInputTokens: 10_000, cacheCreationInputTokens: 2_000 };
+  const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} != ${b}`);
+  // (1k + 10k read) x $3 + 2k write x $3.75 + 100 out x $15, per 1M
+  close(tokenCostUsd(claudeLike, 1_000, 100, cache), (11_000 * 3 + 2_000 * 3.75 + 100 * 15) / 1e6);
+  // The platform fee applies to the cache tokens too.
+  close(tokenCostUsd({ ...claudeLike, platformFeePercent: 5 }, 1_000, 100, cache), tokenCostUsd(claudeLike, 1_000, 100, cache) * 1.05);
+  // A write rate below input never discounts a write; no published rate prices it at input.
+  close(tokenCostUsd({ input: 3, output: 15, cacheWrite: 1 }, 0, 0, { cacheCreationInputTokens: 1_000_000 }), 3);
+  close(tokenCostUsd({ input: 3, output: 15 }, 0, 0, { cacheCreationInputTokens: 1_000_000 }), 3);
+  // Without cache counts, and with junk ones, the result is unchanged.
+  close(tokenCostUsd(claudeLike, 1_000, 100), (1_000 * 3 + 100 * 15) / 1e6);
+  close(tokenCostUsd(claudeLike, 1_000, 100, { cacheReadInputTokens: -5, cacheCreationInputTokens: Number.NaN }), (1_000 * 3 + 100 * 15) / 1e6);
+  // Unknown models still estimate as $0.
+  assert.equal(estimateCost('nobody/unknown-model', 1_000, 100, 1, cache), 0);
+});
+
+test('MODEL_PRICING carries each catalog row\'s cache_write rate', async () => {
+  const { MODEL_PRICING } = await import('../dist/pricing.js');
+  const { getModelCatalog } = await import('../dist/model-catalog.js');
+  const rows = getModelCatalog().models.filter((row) =>
+    row.billing_mode === 'paid' && typeof row.pricing?.cache_write === 'number');
+  assert.ok(rows.length > 0, 'the bundled catalog publishes cache_write on some rows (Claude)');
+  for (const row of rows) {
+    assert.equal(MODEL_PRICING[row.id]?.cacheWrite, row.pricing.cache_write, row.id);
+  }
+});
+
+test('agent loop: a gateway-converted stream\'s cache reads count toward --max-spend and context use', { timeout: 20_000 }, async () => {
+  const beforeIds = new Set((await import('../dist/session/storage.js')).listSessions().map((s) => s.id));
+  const previousDynamicTools = process.env.FRANKLIN_DYNAMIC_TOOLS;
+  const server = createServer(async (req, res) => {
+    for await (const _ of req) { /* drain */ }
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+    const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    // The gateway's /v1/messages shape for a non-Anthropic model.
+    send('message_start', { message: { usage: { input_tokens: 0, output_tokens: 0 } } });
+    send('content_block_start', { content_block: { type: 'text', text: '' } });
+    send('content_block_delta', { delta: { type: 'text_delta', text: 'done' } });
+    send('content_block_stop', {});
+    send('message_delta', {
+      delta: { stop_reason: 'end_turn' },
+      usage: { input_tokens: 2_000, output_tokens: 50, cache_read_input_tokens: 98_000, cache_creation_input_tokens: 0 },
+    });
+    send('message_stop', {});
+    res.end('data: [DONE]\n\n');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const apiUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    process.env.FRANKLIN_DYNAMIC_TOOLS = '0';
+    const { interactiveSession } = await import('../dist/agent/loop.js');
+    const { tokenCostUsd, MODEL_PRICING } = await import('../dist/pricing.js');
+    const { getContextWindow } = await import('../dist/agent/tokens.js');
+    const { listSessions, getSessionFilePath } = await import('../dist/session/storage.js');
+    const model = 'zai/glm-5.1';
+    const pricing = MODEL_PRICING[model];
+    assert.ok(pricing?.input > 0 && !pricing.perCall, `${model} must be a per-token paid model for this test`);
+    // Cache reads price at the input rate: 2k uncached + 98k read = 100k input.
+    const expected = tokenCostUsd(pricing, 100_000, 50);
+    const uncachedOnly = tokenCostUsd(pricing, 2_000, 50);
+    assert.ok(expected > uncachedOnly * 10, 'the cache reads dominate this call');
+
+    const events = [];
+    let asked = 0;
+    await interactiveSession(
+      {
+        model, apiUrl, chain: 'base',
+        systemInstructions: ['You are a test harness.'],
+        capabilities: [], workingDir: process.cwd(), permissionMode: 'trust',
+        // Above the uncached-only estimate, below the real one.
+        maxSpendUsd: (expected + uncachedOnly) / 2,
+      },
+      async () => (asked++ === 0 ? 'hi' : null),
+      (event) => events.push(event),
+    );
+
+    const text = events.filter((e) => e.kind === 'text_delta').map((e) => e.text).join('');
+    assert.match(text, /Max-spend reached/, 'the cap counts the cache reads');
+    assert.ok(events.some((e) => e.kind === 'turn_done' && e.reason === 'budget'));
+    const usage = events.find((e) => e.kind === 'usage');
+    assert.ok(usage, 'a usage event is emitted');
+    assert.equal(usage.inputTokens, 2_000, 'the uncached count from message_delta (#303)');
+    assert.equal(usage.cacheReadInputTokens, 98_000);
+    assert.ok(Math.abs(usage.costUsd - expected) < 1e-12, `costUsd ${usage.costUsd} != ${expected}`);
+    const window = getContextWindow(model);
+    assert.ok(usage.contextPct >= Math.floor((100_000 / window) * 1000) / 10,
+      `context use anchors on the whole prompt: ${usage.contextPct}% for 100k of ${window}`);
+
+    for (const s of listSessions().filter((x) => !beforeIds.has(x.id))) {
+      const file = getSessionFilePath(s.id);
+      rmSync(file, { force: true });
+      rmSync(join(dirname(file), `${s.id}.meta.json`), { force: true });
+    }
+  } finally {
+    if (previousDynamicTools === undefined) delete process.env.FRANKLIN_DYNAMIC_TOOLS;
+    else process.env.FRANKLIN_DYNAMIC_TOOLS = previousDynamicTools;
+    await new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+  }
+});
+
 // ─── payment_rejected category: signed payment verified-and-rejected ──
 //
 // Verified 2026-05-04 in a screenshot: ExaSearch failed with

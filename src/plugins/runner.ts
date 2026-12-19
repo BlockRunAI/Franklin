@@ -345,7 +345,7 @@ export async function runWorkflow(
       for (const part of result.content) {
         if (part.type === 'text') text += part.text;
       }
-      const cost = estimateCost(model, result.usage.inputTokens, result.usage.outputTokens, 1);
+      const cost = estimateCost(model, result.usage.inputTokens, result.usage.outputTokens, 1, result.usage);
       totalCost += cost;
       return text;
     },

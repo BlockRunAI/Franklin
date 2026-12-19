@@ -166,6 +166,8 @@ export class TerminalUI {
   private activeCapabilities = new Map<string, { name: string; startTime: number }>();
   private totalInputTokens = 0;
   private totalOutputTokens = 0;
+  /** Per-call cost as the loop counted it (x402 charge, else the estimate). */
+  private totalCostUsd = 0;
   private sessionModel = '';
   private mdRenderer = new MarkdownRenderer();
 
@@ -326,6 +328,8 @@ export class TerminalUI {
       case 'usage':
         this.totalInputTokens += event.inputTokens;
         this.totalOutputTokens += event.outputTokens;
+        this.totalCostUsd += event.costUsd
+          ?? estimateCost(event.model, event.inputTokens, event.outputTokens, event.calls ?? 1, event);
         if (event.model) this.sessionModel = event.model;
         break;
 
@@ -356,9 +360,7 @@ export class TerminalUI {
     switch (cmd) {
       case '/cost':
       case '/usage': {
-        const cost = this.sessionModel
-          ? estimateCost(this.sessionModel, this.totalInputTokens, this.totalOutputTokens)
-          : 0;
+        const cost = this.totalCostUsd;
         const costStr = cost > 0 ? `  ·  $${cost.toFixed(4)} USDC` : '';
         console.error(chalk.dim(
           `\n  Tokens: ${this.totalInputTokens.toLocaleString()} in / ${this.totalOutputTokens.toLocaleString()} out${costStr}\n`

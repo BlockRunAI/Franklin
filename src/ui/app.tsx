@@ -1770,7 +1770,8 @@ function RunCodeApp({
               output: prev.output + event.outputTokens,
               calls: prev.calls + (event.calls ?? 1),
             }));
-            const turnCallCost = estimateCost(event.model, event.inputTokens, event.outputTokens, event.calls ?? 1);
+            const turnCallCost = event.costUsd
+              ?? estimateCost(event.model, event.inputTokens, event.outputTokens, event.calls ?? 1, event);
             turnCostRef.current += turnCallCost;
             setTotalCost(prev => prev + turnCallCost);
             // Capture routing metadata for this turn

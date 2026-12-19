@@ -147,7 +147,7 @@ async function execute(input: Record<string, unknown>, ctx: ExecutionScope): Pro
     const paidUsd = client.getLastPaidUsd();
     recordUsage(
       subModel, usage.inputTokens, usage.outputTokens,
-      paidUsd > 0 ? paidUsd : estimateCost(subModel, usage.inputTokens, usage.outputTokens, 1),
+      paidUsd > 0 ? paidUsd : estimateCost(subModel, usage.inputTokens, usage.outputTokens, 1, usage),
       Date.now() - callStart, false, paidUsd <= 0,
     );
 
