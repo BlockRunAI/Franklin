@@ -33,7 +33,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unwatchFile, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unwatchFile, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -14059,4 +14059,41 @@ test('memory notes and session logs are stamped with the local date', () => {
     }));
   `, { start: '2026-02-01T02:00:00Z' });
   assert.deepEqual(result, { note: '- (2026-01-31) BTC note', log: '2026-01-31-abcdef12.md' });
+});
+
+test('Grep applies offset and counts only the results left after it (rg and grep backends)', { skip: process.platform === 'win32' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'franklin-grep-offset-'));
+  try {
+    const file = join(dir, 'f.txt');
+    writeFileSync(file, 'a\nb\nc\nd\ne\n');
+    // One PATH with only a stand-in rg, one with only grep, so both backends run on any host.
+    const rgBin = join(dir, 'rg-bin');
+    const grepBin = join(dir, 'grep-bin');
+    mkdirSync(rgBin);
+    mkdirSync(grepBin);
+    writeFileSync(join(rgBin, 'rg'), "#!/bin/sh\nprintf '1:a\\n2:b\\n3:c\\n4:d\\n5:e\\n'\n", { mode: 0o755 });
+    const grepPath = ['/usr/bin/grep', '/bin/grep'].find((p) => existsSync(p));
+    symlinkSync(grepPath, join(grepBin, 'grep'));
+
+    const script = `
+      const { grepCapability } = await import(${JSON.stringify(new URL('../dist/tools/grep.js', import.meta.url).href)});
+      const run = async (offset) => (await grepCapability.execute(
+        { pattern: '.', path: ${JSON.stringify(file)}, output_mode: 'content', head_limit: 2, offset },
+        { workingDir: ${JSON.stringify(dir)} })).output;
+      console.log(JSON.stringify([await run(0), await run(2), await run(4)]));
+    `;
+    for (const [bin, hint] of [[rgBin, ', use head_limit to see more'], [grepBin, '']]) {
+      const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+        env: { ...process.env, PATH: bin },
+        encoding: 'utf-8',
+      });
+      assert.deepEqual(JSON.parse(out), [
+        `1:a\n2:b\n\n... (3 more results${hint})`,
+        `3:c\n4:d\n\n... (1 more results${hint})`,
+        '5:e',
+      ]);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
