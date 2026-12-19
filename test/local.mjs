@@ -14131,3 +14131,35 @@ test('Grep applies offset and counts only the results left after it (rg and grep
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('ModelClient: parseSSEStream flushes trailing event at EOF without trailing newline', async () => {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache',
+      connection: 'keep-alive',
+    });
+    res.write('event: message_start\ndata: {"message":{"usage":{"input_tokens":5,"output_tokens":0}}}\n\n');
+    res.write('event: content_block_start\ndata: {"content_block":{"type":"text","text":""}}\n\n');
+    res.write('event: content_block_delta\ndata: {"delta":{"type":"text_delta","text":"hello"}}\n\n');
+    res.write('event: content_block_stop\ndata: {}\n\n');
+    // Final event intentionally omits trailing newline before EOF
+    res.end('event: message_delta\ndata: {"delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":12}}');
+  });
+
+  const port = await listenOnRandomPort(server);
+  try {
+    const client = new ModelClient({ apiUrl: `http://127.0.0.1:${port}`, chain: 'base' });
+    const result = await client.complete({
+      model: 'zai/glm-5.1',
+      messages: [{ role: 'user', content: 'hi' }],
+      max_tokens: 128,
+      stream: true,
+    });
+    assert.deepEqual(result.content, [{ type: 'text', text: 'hello' }]);
+    assert.equal(result.stopReason, 'end_turn');
+    assert.equal(result.usage.outputTokens, 12);
+  } finally {
+    await new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+  }
+});
