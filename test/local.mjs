@@ -13601,6 +13601,48 @@ test('proxy streaming usage reads input_tokens from message_start', async () => 
   assert.deepEqual(parseStreamUsage(sse), { inputTokens: 1234, outputTokens: 56 });
 });
 
+test('proxy usage captures Anthropic cache_creation and cache_read tokens separately from inputTokens', async () => {
+  const { parseStreamUsage, parseJsonUsage } = await import('../dist/proxy/server.js');
+
+  const anthropicCacheSse = [
+    'event: message_start',
+    'data: {"type":"message_start","message":{"id":"m","usage":{"input_tokens":10,"cache_creation_input_tokens":200,"cache_read_input_tokens":500,"output_tokens":1}}}',
+    'event: message_delta',
+    'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":75}}',
+    'data: [DONE]',
+  ].join('\n');
+  assert.deepEqual(parseStreamUsage(anthropicCacheSse), {
+    inputTokens: 10,
+    outputTokens: 75,
+    cacheCreationInputTokens: 200,
+    cacheReadInputTokens: 500,
+  });
+
+  assert.deepEqual(
+    parseJsonUsage(JSON.stringify({
+      usage: {
+        input_tokens: 12,
+        cache_creation_input_tokens: 100,
+        cache_read_input_tokens: 400,
+        output_tokens: 25,
+      },
+    })),
+    {
+      inputTokens: 12,
+      outputTokens: 25,
+      cacheCreationInputTokens: 100,
+      cacheReadInputTokens: 400,
+    },
+  );
+
+  // Responses without cache fields omit optional cache properties
+  assert.deepEqual(
+    parseJsonUsage(JSON.stringify({ usage: { input_tokens: 40, output_tokens: 15 } })),
+    { inputTokens: 40, outputTokens: 15 },
+  );
+  assert.deepEqual(parseJsonUsage('not json'), { inputTokens: 0, outputTokens: 0 });
+});
+
 test('MCP client follows nextCursor across tools/list and resources/list pages', async () => {
   const { connectMcpServers, disconnectMcpServers, listMcpServers } = await import('../dist/mcp/client.js');
   const script = fileURLToPath(new URL('./fixtures/mcp-paginated-server.mjs', import.meta.url));

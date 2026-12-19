@@ -74,39 +74,90 @@ import { isTestFixtureModel } from '../stats/test-fixture.js';
 
 const DEFAULT_MAX_TOKENS = 4096;
 
+export interface ParsedUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cacheCreationInputTokens?: number;
+  cacheReadInputTokens?: number;
+}
+
+interface RawUsage {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
+}
+
+interface UsageAccumulator {
+  inputTokens: number;
+  outputTokens: number;
+  cacheCreationInputTokens: number;
+  cacheReadInputTokens: number;
+}
+
+function accumulateUsage(acc: UsageAccumulator, u: RawUsage | undefined): void {
+  if (!u || typeof u !== 'object') return;
+  if (u.output_tokens) acc.outputTokens = u.output_tokens;
+  if (u.input_tokens) acc.inputTokens = u.input_tokens;
+  if (u.cache_creation_input_tokens) acc.cacheCreationInputTokens = u.cache_creation_input_tokens;
+  if (u.cache_read_input_tokens) acc.cacheReadInputTokens = u.cache_read_input_tokens;
+}
+
+function finalizeUsage(acc: UsageAccumulator): ParsedUsage {
+  const result: ParsedUsage = {
+    inputTokens: acc.inputTokens,
+    outputTokens: acc.outputTokens,
+  };
+  if (acc.cacheCreationInputTokens > 0) {
+    result.cacheCreationInputTokens = acc.cacheCreationInputTokens;
+  }
+  if (acc.cacheReadInputTokens > 0) {
+    result.cacheReadInputTokens = acc.cacheReadInputTokens;
+  }
+  return result;
+}
+
 /**
  * Pull token usage out of an accumulated SSE stream. Anthropic reports
- * input_tokens in `message_start` (under `message.usage`) and the final
- * output_tokens in `message_delta` (top-level `usage`); OpenAI-style chunks
- * carry a top-level `usage`. Read both shapes, keeping the last non-zero value.
+ * input_tokens (plus cache_creation_input_tokens / cache_read_input_tokens)
+ * in `message_start` (under `message.usage`) and the final output_tokens in
+ * `message_delta` (top-level `usage`). Keep the last non-zero value for each
+ * field; `inputTokens` stays the uncached portion to match `AuditEntry`.
  */
-export function parseStreamUsage(sse: string): { inputTokens: number; outputTokens: number } {
-  let outputTokens = 0;
-  let inputTokens = 0;
+export function parseStreamUsage(sse: string): ParsedUsage {
+  const acc: UsageAccumulator = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 0,
+  };
   for (const line of sse.split('\n')) {
     if (!line.startsWith('data: ')) continue;
     const json = line.slice(6).trim();
     if (json === '[DONE]') continue;
     try {
       const parsed = JSON.parse(json);
-      const usages = [parsed.usage, parsed.message?.usage];
-      for (const u of usages) {
-        if (u?.output_tokens) outputTokens = u.output_tokens;
-        if (u?.input_tokens) inputTokens = u.input_tokens;
-      }
+      accumulateUsage(acc, parsed.usage);
+      accumulateUsage(acc, parsed.message?.usage);
     } catch { /* skip malformed */ }
   }
-  return { inputTokens, outputTokens };
+  return finalizeUsage(acc);
 }
 
 /** Token usage from a complete (non-streaming) JSON response body. */
-function parseJsonUsage(text: string): { inputTokens: number; outputTokens: number } {
+export function parseJsonUsage(text: string): ParsedUsage {
+  const acc: UsageAccumulator = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 0,
+  };
   try {
-    const usage = JSON.parse(text)?.usage;
-    return { inputTokens: usage?.input_tokens || 0, outputTokens: usage?.output_tokens || 0 };
-  } catch {
-    return { inputTokens: 0, outputTokens: 0 };
-  }
+    const parsed = JSON.parse(text);
+    accumulateUsage(acc, parsed?.usage);
+    accumulateUsage(acc, parsed?.message?.usage);
+  } catch { /* not JSON */ }
+  return finalizeUsage(acc);
 }
 
 /**
@@ -802,7 +853,12 @@ export function createProxy(options: ProxyOptions): http.Server {
               if (done) {
                 // Record stats once the whole body has been forwarded
                 if (fullResponse) {
-                  const { inputTokens, outputTokens } = isStreaming
+                  const {
+                    inputTokens,
+                    outputTokens,
+                    cacheCreationInputTokens,
+                    cacheReadInputTokens,
+                  } = isStreaming
                     ? parseStreamUsage(fullResponse)
                     : parseJsonUsage(fullResponse);
                   if (outputTokens > 0) {
@@ -829,6 +885,8 @@ export function createProxy(options: ProxyOptions): http.Server {
                       model: finalModel,
                       inputTokens,
                       outputTokens,
+                      cacheCreationInputTokens,
+                      cacheReadInputTokens,
                       costUsd: cost,
                       latencyMs,
                       fallback: usedFallback,
