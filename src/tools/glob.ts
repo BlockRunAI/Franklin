@@ -36,6 +36,13 @@ function globMatch(pattern: string, text: string): boolean {
   return regex.test(text.replace(/\\/g, '/'));
 }
 
+function dirCouldMatchPattern(relativeDir: string, pattern: string): boolean {
+  const dirParts = relativeDir.replace(/\\/g, '/').split('/');
+  const patternDirParts = pattern.replace(/\\/g, '/').split('/').slice(0, -1);
+  if (dirParts.length > patternDirParts.length) return false;
+  return dirParts.every((part, i) => globMatch(patternDirParts[i], part));
+}
+
 async function walkDirectory(
   dir: string,
   baseDir: string,
@@ -93,11 +100,9 @@ async function walkDirectory(
       // Recurse for ** patterns; for patterns with /, only recurse if current dir is on the path
       if (pattern.includes('**')) {
         await walkDirectory(fullPath, baseDir, pattern, results, depth + 1, signal, visitedSet);
-      } else if (pattern.includes('/')) {
+      } else if (pattern.includes('/') || pattern.includes('\\')) {
         // Check if this directory could be part of the pattern path
-        const relativePath = path.relative(baseDir, fullPath);
-        const patternDir = pattern.split('/').slice(0, -1).join('/');
-        if (patternDir.startsWith(relativePath) || relativePath.startsWith(patternDir)) {
+        if (dirCouldMatchPattern(relativePath, pattern)) {
           await walkDirectory(fullPath, baseDir, pattern, results, depth + 1, signal, visitedSet);
         }
       }
