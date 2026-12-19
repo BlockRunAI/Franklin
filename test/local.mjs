@@ -14060,3 +14060,109 @@ test('memory notes and session logs are stamped with the local date', () => {
   `, { start: '2026-02-01T02:00:00Z' });
   assert.deepEqual(result, { note: '- (2026-01-31) BTC note', log: '2026-01-31-abcdef12.md' });
 });
+
+test('ModelClient: mid-stream Anthropic SSE error event preserves nested error.type and error.message', async () => {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache',
+      connection: 'keep-alive',
+    });
+    res.write('event: message_start\n');
+    res.write('data: {"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":0}}}\n\n');
+    res.write('event: error\n');
+    res.write('data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n');
+    res.end();
+  });
+
+  const port = await listenOnRandomPort(server);
+  try {
+    const client = new ModelClient({ apiUrl: `http://127.0.0.1:${port}`, chain: 'base' });
+    let caught;
+    try {
+      await client.complete({
+        model: 'anthropic/claude-sonnet-4.6',
+        messages: [{ role: 'user', content: 'hello' }],
+        max_tokens: 128,
+        stream: true,
+      });
+    } catch (err) {
+      caught = err;
+    }
+    assert.ok(caught instanceof Error, 'expected ModelClient.complete to throw on SSE error event');
+    assert.match(caught.message, /overloaded_error/i);
+    assert.match(caught.message, /Overloaded/);
+    const { classifyAgentError } = await import('../dist/agent/error-classifier.js');
+    const classified = classifyAgentError(caught.message);
+    assert.equal(classified.category, 'overloaded');
+    assert.equal(classified.isTransient, true);
+  } finally {
+    await new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+  }
+});
+
+test('ModelClient: mid-stream SSE error without event header falls back to payload.type', async () => {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache',
+      connection: 'keep-alive',
+    });
+    res.write('data: {"type":"error","error":{"type":"rate_limit_error","message":"Too many requests"}}\n\n');
+    res.end();
+  });
+
+  const port = await listenOnRandomPort(server);
+  try {
+    const client = new ModelClient({ apiUrl: `http://127.0.0.1:${port}`, chain: 'base' });
+    let caught;
+    try {
+      await client.complete({
+        model: 'anthropic/claude-sonnet-4.6',
+        messages: [{ role: 'user', content: 'hello' }],
+        max_tokens: 128,
+        stream: true,
+      });
+    } catch (err) {
+      caught = err;
+    }
+    assert.ok(caught instanceof Error, 'expected ModelClient.complete to throw on data-only SSE error event');
+    assert.match(caught.message, /rate_limit_error/i);
+    assert.match(caught.message, /Too many requests/);
+    const { classifyAgentError } = await import('../dist/agent/error-classifier.js');
+    const classified = classifyAgentError(caught.message);
+    assert.equal(classified.category, 'rate_limit');
+    assert.equal(classified.isTransient, true);
+  } finally {
+    await new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+  }
+});
+
+test('ModelClient: mid-stream flat SSE error payload preserves HTTP status prefix', async () => {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache',
+      connection: 'keep-alive',
+    });
+    res.write('event: error\n');
+    res.write('data: {"message":"Service temporarily unavailable","status":503}\n\n');
+    res.end();
+  });
+
+  const port = await listenOnRandomPort(server);
+  try {
+    const client = new ModelClient({ apiUrl: `http://127.0.0.1:${port}`, chain: 'base' });
+    await assert.rejects(
+      () => client.complete({
+        model: 'anthropic/claude-sonnet-4.6',
+        messages: [{ role: 'user', content: 'hello' }],
+        max_tokens: 128,
+        stream: true,
+      }),
+      /HTTP 503: Service temporarily unavailable/,
+    );
+  } finally {
+    await new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+  }
+});
