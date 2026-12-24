@@ -1,5 +1,47 @@
 # Changelog
 
+## Franklin Agent 3.49.48 — spend caps count prompt-cache tokens; stream errors say what failed
+
+Real token counts for every non-Anthropic model, a `--max-spend` that counts
+cached prompt tokens, and a batch of community tool fixes.
+
+- **`--max-spend` counts prompt-cache tokens.** The cost estimate ignored
+  cache reads and writes. In API-key mode, where the cap adds up that estimate,
+  a cache-heavy session could spend several times its cap. Reads are now priced
+  at the input rate and writes at the higher of the cache-write and input
+  rates, so the estimate never counts less than the charge (#305).
+- **Input tokens are read from `message_delta`.** The gateway reports them
+  there for every non-Anthropic model, so those calls showed 0 input tokens and
+  fell back to a whole-history estimate. Context use is now anchored on the
+  whole prompt: uncached, cache read and cache write (#303, #305).
+- **`/cost` and the status line show the figure `--max-spend` uses.** The
+  usage event carries the cache counts and the cost the loop counted (#305).
+- **The proxy audit log records cache tokens** from Anthropic usage (#304).
+- **Mid-stream gateway errors say what failed.** They all surfaced as a bare
+  `API error` and ended the turn. Franklin now reads the error type and
+  message the gateway sends, so an overloaded or rate-limited model is retried
+  or switched like any other, and a failed payment settlement falls back to a
+  free model. A retry is a new paid request (#302).
+- **A final stream event without a trailing newline is no longer dropped**,
+  which could lose the stop reason and output-token count (#308).
+- **Base 0x quotes accept very small and very large amounts.** `5e-7` WETH or
+  `1e21` threw instead of quoting, and extra precision rounded the sell amount
+  up; it now floors, the same as Jupiter. Live 0x swaps stay disabled (#300).
+- **Enter no longer submits while an IME candidate is being composed** in the
+  panel's agent dispatch and reply fields. The same fix for the Desktop chat
+  composer, new shared file and title rename fields ships with the next
+  Desktop build (#306).
+- **Edit matches curly quotes in the file** when the requested text uses
+  straight ones (#307), and refuses a match that fits more than one place once
+  quote style is ignored instead of editing the first one (#312).
+- **Glob matches wildcards in directory names** (`src/*/index.ts`) (#310) and
+  patterns that start with `./` (#312).
+- **Grep paging works on both backends.** `offset` was ignored by the native
+  fallback, and the "more results" count included rows already skipped (#309).
+
+Thanks to @pcbeingused33 (#302, #303, #304, #306, #307, #308, #309, #310) and
+@dhyabi2 (#300).
+
 ## Franklin Agent 3.49.47 — router-core 75b5563 (GPT-6.3 Astra tools from a probe row)
 
 Bump @blockrun/router-core to 75b5563 (root and Desktop pins; was ccd2d00).
