@@ -35,7 +35,7 @@ export function toAtomicUnits(amount: number, decimals: number): string {
   const atomic = whole * scale + fraction;
 
   // Reject only TRUE dust: an amount so small it floors to zero atomic units,
-  // which Jupiter can't swap. (The old code rounded this UP to 1 unit instead.)
+  // which no venue can swap. (The old code rounded this UP to 1 unit instead.)
   if (atomic === 0n) {
     throw new Error(
       `amount ${amount} is below the minimum atomic unit for a ${decimals}-decimal token — too small to swap`,
@@ -43,4 +43,19 @@ export function toAtomicUnits(amount: number, decimals: number): string {
   }
 
   return atomic.toString();
+}
+
+/**
+ * toAtomicUnits for a tool handler: a bad amount comes back as the reason to
+ * show the agent, not as a throw the handler has to catch.
+ */
+export function parseAtomicAmount(
+  amount: number,
+  decimals: number,
+): { atomic: string } | { error: string } {
+  try {
+    return { atomic: toAtomicUnits(amount, decimals) };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
 }

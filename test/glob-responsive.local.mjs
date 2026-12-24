@@ -155,6 +155,18 @@ test('Glob matches wildcard directory segments (* and ?)', async (t) => {
     ['src/agent/index.ts', 'src/tools/index.ts'],
   );
 
+  // "./" names the search root; it must not make the pattern unmatchable.
+  const dotSlash = await globCapability.execute({ pattern: './src/*/index.ts' }, scope(root));
+  assert.deepEqual(
+    dotSlash.output.replace(/\\/g, '/').split('\n').sort(),
+    ['src/agent/index.ts', 'src/tools/index.ts'],
+  );
+  const dotSlashRecursive = await globCapability.execute({ pattern: './**/app.ts' }, scope(root));
+  assert.deepEqual(
+    dotSlashRecursive.output.replace(/\\/g, '/').split('\n').sort(),
+    ['src/v1/app.ts', 'src/v10/app.ts', 'src/v2/app.ts'],
+  );
+
   const leadingWildcard = await globCapability.execute({ pattern: '*/index.ts' }, scope(root));
   assert.deepEqual(
     leadingWildcard.output.replace(/\\/g, '/').split('\n').sort(),
