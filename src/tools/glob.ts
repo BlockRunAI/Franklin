@@ -141,8 +141,13 @@ async function search(input: Record<string, unknown>, ctx: ExecutionScope): Prom
     return { output: `Error: directory not found: ${baseDir}`, isError: true };
   }
 
+  // Candidates are matched as paths relative to the search root, which never
+  // start with "./", so "./src/*.ts" could not match anything. Read it as
+  // "src/*.ts".
+  const relPattern = pattern.replace(/^(?:\.[\\/])+/, '');
+
   const results: string[] = [];
-  await walkDirectory(baseDir, baseDir, pattern, results, 0, ctx.abortSignal);
+  await walkDirectory(baseDir, baseDir, relPattern, results, 0, ctx.abortSignal);
   ctx.abortSignal.throwIfAborted();
 
   // Sort by modification time (most recent first)

@@ -36,7 +36,7 @@ import { appendSwap } from '../stats/swap-log.js';
 import { logger } from '../logger.js';
 import type { CapabilityHandler, ExecutionScope } from '../agent/types.js';
 import { liveSwapCap, getLiveSwapCount, recordLiveSwap, largeSwapThresholdUsd } from './live-swap-cap.js';
-import { toAtomicUnits } from './atomic-units.js';
+import { parseAtomicAmount } from './atomic-units.js';
 
 // ─── Constants ────────────────────────────────────────────────────────────
 
@@ -359,15 +359,11 @@ async function executeBase0xGaslessSwapUnsafeReference(
   const sellTokenAddr = resolveTokenAddress(input.sell_token);
   const buyTokenAddr = resolveTokenAddress(input.buy_token);
   const sellDec = decimalsFor(sellTokenAddr);
-  let sellAmount: string;
-  try {
-    sellAmount = toAtomicUnits(input.sell_amount, sellDec);
-  } catch (err) {
-    return {
-      output: `Invalid 0x sell_amount: ${err instanceof Error ? err.message : String(err)}`,
-      isError: true,
-    };
+  const sell = parseAtomicAmount(input.sell_amount, sellDec);
+  if ('error' in sell) {
+    return { output: `Invalid 0x sell_amount: ${sell.error}`, isError: true };
   }
+  const sellAmount = sell.atomic;
 
   // Step 1 — fetch the gasless firm quote.
   const quoteParams = new URLSearchParams({

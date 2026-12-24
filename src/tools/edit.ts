@@ -87,31 +87,26 @@ async function execute(input: Record<string, unknown>, ctx: ExecutionScope): Pro
     if (!content.includes(oldStr)) {
       const normalized = normalizeQuotes(oldStr);
       const contentNormalized = normalizeQuotes(content);
-      if ((normalized !== oldStr || contentNormalized !== content) && contentNormalized.includes(normalized)) {
-        // Find the original text in content that corresponds to the normalized match.
-        // IMPORTANT: We can't use normalized.length to slice the original content because
-        // smart quotes are multi-byte in UTF-8 (3 bytes) while straight quotes are 1 byte.
-        // Instead, we map the character index from the normalized string back to the original.
-        const normIdx = contentNormalized.indexOf(normalized);
-        // Walk through content character-by-character, mapping normalized positions to original positions
-        let origStart = -1;
-        let origEnd = -1;
-        let normPos = 0;
-        for (let i = 0; i < content.length; i++) {
-          if (normPos === normIdx && origStart === -1) {
-            origStart = i;
+      const normIdx = contentNormalized.indexOf(normalized);
+      if ((normalized !== oldStr || contentNormalized !== content) && normIdx !== -1) {
+        // Ignoring quote style can make old_string fit more than one place
+        // (“hi” on one line, ”hi” on another). The uniqueness check
+        // further down only counts exact copies of the FIRST variant, so it
+        // would let the edit land on a spot the caller never singled out.
+        if (!replaceAll && contentNormalized.indexOf(normalized, normIdx + 1) !== -1) {
+          const positions: number[] = [];
+          for (let idx = normIdx; idx !== -1; idx = contentNormalized.indexOf(normalized, idx + 1)) {
+            positions.push(contentNormalized.slice(0, idx).split('\n').length);
           }
-          if (normPos === normIdx + normalized.length) {
-            origEnd = i;
-            break;
-          }
-          // Both content and contentNormalized have same character count (quote replacement is 1:1 char)
-          normPos++;
+          return {
+            output: `Error: old_string matches ${positions.length} locations once quote style is ignored ` +
+              `(lines: ${positions.join(', ')}). Provide more context to make it unique, or use replace_all: true.`,
+            isError: true,
+          };
         }
-        if (origStart !== -1) {
-          if (origEnd === -1) origEnd = content.length;
-          effectiveOldStr = content.slice(origStart, origEnd);
-        }
+        // normalizeQuotes swaps one UTF-16 code unit for one, so an index into
+        // the normalized text is the same index into the original.
+        effectiveOldStr = content.slice(normIdx, normIdx + normalized.length);
       }
     }
 

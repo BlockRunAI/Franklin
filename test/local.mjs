@@ -14098,21 +14098,30 @@ test('memory notes and session logs are stamped with the local date', () => {
 test('Grep applies offset and counts only the results left after it (rg and grep backends)', { skip: process.platform === 'win32' }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'franklin-grep-offset-'));
   try {
-    const file = join(dir, 'f.txt');
+    // Search a directory, not a single file: `grep -r -n <file>` prints the file
+    // name on macOS (BSD grep) and omits it on Linux (GNU grep). For a directory
+    // both print `<path>:<line>:<text>`, the same shape ripgrep uses.
+    const data = join(dir, 'data');
+    mkdirSync(data);
+    const file = join(data, 'f.txt');
     writeFileSync(file, 'a\nb\nc\nd\ne\n');
     // One PATH with only a stand-in rg, one with only grep, so both backends run on any host.
     const rgBin = join(dir, 'rg-bin');
     const grepBin = join(dir, 'grep-bin');
     mkdirSync(rgBin);
     mkdirSync(grepBin);
-    writeFileSync(join(rgBin, 'rg'), "#!/bin/sh\nprintf '1:a\\n2:b\\n3:c\\n4:d\\n5:e\\n'\n", { mode: 0o755 });
+    writeFileSync(
+      join(rgBin, 'rg'),
+      `#!/bin/sh\nfor l in 1:a 2:b 3:c 4:d 5:e; do printf '%s:%s\\n' '${file}' "$l"; done\n`,
+      { mode: 0o755 },
+    );
     const grepPath = ['/usr/bin/grep', '/bin/grep'].find((p) => existsSync(p));
     symlinkSync(grepPath, join(grepBin, 'grep'));
 
     const script = `
       const { grepCapability } = await import(${JSON.stringify(new URL('../dist/tools/grep.js', import.meta.url).href)});
       const run = async (offset) => (await grepCapability.execute(
-        { pattern: '.', path: ${JSON.stringify(file)}, output_mode: 'content', head_limit: 2, offset },
+        { pattern: '.', path: ${JSON.stringify(data)}, output_mode: 'content', head_limit: 2, offset },
         { workingDir: ${JSON.stringify(dir)} })).output;
       console.log(JSON.stringify([await run(0), await run(2), await run(4)]));
     `;
@@ -14122,9 +14131,9 @@ test('Grep applies offset and counts only the results left after it (rg and grep
         encoding: 'utf-8',
       });
       assert.deepEqual(JSON.parse(out), [
-        `1:a\n2:b\n\n... (3 more results${hint})`,
-        `3:c\n4:d\n\n... (1 more results${hint})`,
-        '5:e',
+        `data/f.txt:1:a\ndata/f.txt:2:b\n\n... (3 more results${hint})`,
+        `data/f.txt:3:c\ndata/f.txt:4:d\n\n... (1 more results${hint})`,
+        'data/f.txt:5:e',
       ]);
     }
   } finally {

@@ -108,6 +108,22 @@ function toRelative(absPath: string, cwd: string): string {
   return rel.startsWith('..') ? absPath : rel;
 }
 
+/**
+ * One page of results: skip `offset` entries, then take `limit` (0 = all).
+ * `remaining` is what is left after this page, so the last page reports none.
+ * Both backends page through here. They used to each carry their own copy,
+ * and the native one silently ignored `offset`.
+ */
+function pageLines(
+  lines: string[],
+  offset: number | undefined,
+  limit: number,
+): { page: string[]; remaining: number } {
+  const rest = offset && offset > 0 ? lines.slice(offset) : lines;
+  const page = limit > 0 ? rest.slice(0, limit) : rest;
+  return { page, remaining: rest.length - page.length };
+}
+
 function runRipgrep(
   opts: GrepInput,
   searchPath: string,
@@ -161,12 +177,10 @@ function runRipgrep(
     });
 
     const lines = dropSecretLines(result.split('\n').filter(Boolean), searchPath);
-    const offset = opts.offset ?? 0;
-    const sliced = offset > 0 ? lines.slice(offset) : lines;
-    const limited = limit > 0 ? sliced.slice(0, limit) : sliced;
+    const { page, remaining } = pageLines(lines, opts.offset, limit);
 
     // Convert absolute paths to relative paths to save tokens
-    const relativized = limited.map(line => {
+    const relativized = page.map(line => {
       // Lines: /abs/path or /abs/path:rest (content mode)
       const colonIdx = line.indexOf(':');
       if (colonIdx > 0 && line.startsWith('/')) {
@@ -178,8 +192,8 @@ function runRipgrep(
 
     let output = relativized.join('\n');
 
-    if (sliced.length > limited.length) {
-      output += `\n\n... (${sliced.length - limited.length} more results, use head_limit to see more)`;
+    if (remaining > 0) {
+      output += `\n\n... (${remaining} more results, use head_limit to see more)`;
     }
 
     // Cap total output to prevent context bloat
@@ -247,11 +261,9 @@ function runNativeGrep(
     });
 
     const lines = dropSecretLines(result.split('\n').filter(Boolean), searchPath);
-    const offset = opts.offset ?? 0;
-    const sliced = offset > 0 ? lines.slice(offset) : lines;
-    const limited = limit > 0 ? sliced.slice(0, limit) : sliced;
+    const { page, remaining } = pageLines(lines, opts.offset, limit);
 
-    const relativized = limited.map(line => {
+    const relativized = page.map(line => {
       const colonIdx = line.indexOf(':');
       if (colonIdx > 0 && line.startsWith('/')) {
         return toRelative(line.slice(0, colonIdx), cwd) + line.slice(colonIdx);
@@ -261,8 +273,8 @@ function runNativeGrep(
 
     let output = relativized.join('\n');
 
-    if (sliced.length > limited.length) {
-      output += `\n\n... (${sliced.length - limited.length} more results)`;
+    if (remaining > 0) {
+      output += `\n\n... (${remaining} more results)`;
     }
 
     if (output.length > MAX_GREP_OUTPUT_CHARS) {
